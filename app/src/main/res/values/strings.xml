@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">RecipeCard</string>
+    <string name="sign_in_google">Sign in with Google</string>
+    <string name="search_recipes_hint">Search recipes or ingredients…</string>
+    <string name="new_recipe">New Recipe</string>
+    <string name="ingredients_title">Ingredients</string>
+    <string name="directions_title">Directions</string>
+    <string name="notes_title">Chef\'s Notes</string>
+    <string name="nutrition_title">Nutritional Info (Per Serving)</string>
+    <string name="servings_label">Servings</string>
+    <string name="offline_banner">Offline mode • Recipes stay saved on this device</string>
+    <string name="empty_recipes_title">Your Recipe Box is Ready</string>
+    <string name="empty_recipes_body">Create your own recipe cards with scaled ingredients, chef notes, auto-calculated nutrition facts, and custom photos.</string>
+    <string name="photo_choose_gallery">Choose from Device</string>
+    <string name="photo_take_camera">Take Photo with Camera</string>
+    <string name="photo_generate_ai">AI Generate Dish Photo</string>
+</resources>

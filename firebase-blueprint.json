@@ -1,0 +1,148 @@
+{
+  "entities": {
+    "Recipe": {
+      "title": "Recipe",
+      "description": "A user-owned recipe card containing dish photo, description, scalable ingredients, directions, notes, nutritional info, and import source metadata.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "UID of the authenticated Google user who owns this recipe."
+        },
+        "title": {
+          "type": "string",
+          "description": "Recipe title (1 to 120 characters)."
+        },
+        "description": {
+          "type": "string",
+          "description": "Short culinary description shown beside the dish photo."
+        },
+        "category": {
+          "type": "string",
+          "description": "Category tag for filtering (e.g., Dinner, Breakfast, Dessert)."
+        },
+        "servings": {
+          "type": "integer",
+          "description": "Base serving yield used as the anchor for automatic ingredient scaling."
+        },
+        "prepTimeMinutes": {
+          "type": "integer",
+          "description": "Preparation time in minutes."
+        },
+        "cookTimeMinutes": {
+          "type": "integer",
+          "description": "Cooking or baking time in minutes."
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Remote photo URL if imported from web/social media."
+        },
+        "localPhotoPath": {
+          "type": "string",
+          "description": "Device-local file path inside app filesDir for offline access."
+        },
+        "photoThumbnailBase64": {
+          "type": "string",
+          "description": "Compact compressed JPEG base64 thumbnail for cross-device sync."
+        },
+        "sourceUrl": {
+          "type": "string",
+          "description": "Original URL where the recipe was imported from."
+        },
+        "sourcePlatform": {
+          "type": "string",
+          "description": "Source platform (Manual, Website, Instagram, TikTok, YouTube, Facebook, Pinterest, Social)."
+        },
+        "ingredients": {
+          "type": "array",
+          "description": "List of structured ingredient maps containing quantity, unit, name, and note."
+        },
+        "directions": {
+          "type": "array",
+          "description": "Ordered list of preparation step strings."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Personal cooking notes, tips, and substitutions."
+        },
+        "calories": {
+          "type": "integer",
+          "description": "Estimated calories per serving."
+        },
+        "proteinGrams": {
+          "type": "number",
+          "description": "Estimated protein in grams per serving."
+        },
+        "carbsGrams": {
+          "type": "number",
+          "description": "Estimated carbohydrates in grams per serving."
+        },
+        "fatGrams": {
+          "type": "number",
+          "description": "Estimated fat in grams per serving."
+        },
+        "fiberGrams": {
+          "type": "number",
+          "description": "Estimated dietary fiber in grams per serving."
+        },
+        "sugarGrams": {
+          "type": "number",
+          "description": "Estimated sugar in grams per serving."
+        },
+        "sodiumMg": {
+          "type": "integer",
+          "description": "Estimated sodium in milligrams per serving."
+        },
+        "favorite": {
+          "type": "boolean",
+          "description": "Whether the recipe is starred as a favorite."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created (clients must submit FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated (clients must submit FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "description",
+        "category",
+        "servings",
+        "prepTimeMinutes",
+        "cookTimeMinutes",
+        "photoUrl",
+        "localPhotoPath",
+        "photoThumbnailBase64",
+        "sourceUrl",
+        "sourcePlatform",
+        "ingredients",
+        "directions",
+        "notes",
+        "calories",
+        "proteinGrams",
+        "carbsGrams",
+        "fatGrams",
+        "fiberGrams",
+        "sugarGrams",
+        "sodiumMg",
+        "favorite",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/recipes/{recipeId}": {
+      "schema": {
+        "$ref": "#/entities/Recipe"
+      },
+      "description": "User-scoped collection of saved recipe cards."
+    }
+  }
+}

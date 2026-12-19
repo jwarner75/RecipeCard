@@ -1,0 +1,6 @@
+{
+  "name": "RecipeCard",
+  "description": "Modern offline-first recipe card organizer with serving scaling, nutrition facts, unit conversion, and AI dish photo generation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

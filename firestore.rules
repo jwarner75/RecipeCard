@@ -1,0 +1,110 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidRecipe(data) {
+      return data.userId is string &&
+             data.userId == request.auth.uid &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.description is string && data.description.size() <= 2000 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+             data.servings is int && data.servings >= 1 && data.servings <= 200 &&
+             data.prepTimeMinutes is int && data.prepTimeMinutes >= 0 && data.prepTimeMinutes <= 1440 &&
+             data.cookTimeMinutes is int && data.cookTimeMinutes >= 0 && data.cookTimeMinutes <= 1440 &&
+             data.photoUrl is string && data.photoUrl.size() <= 2000 &&
+             data.localPhotoPath is string && data.localPhotoPath.size() <= 500 &&
+             data.photoThumbnailBase64 is string && data.photoThumbnailBase64.size() <= 250000 &&
+             data.sourceUrl is string && data.sourceUrl.size() <= 2000 &&
+             data.sourcePlatform is string && data.sourcePlatform.size() >= 1 && data.sourcePlatform.size() <= 40 &&
+             data.ingredients is list && data.ingredients.size() <= 80 &&
+             (data.ingredients.size() == 0 || data.ingredients[0] is map) &&
+             data.directions is list && data.directions.size() <= 60 &&
+             (data.directions.size() == 0 || data.directions[0] is string) &&
+             data.notes is string && data.notes.size() <= 5000 &&
+             data.calories is int && data.calories >= 0 && data.calories <= 10000 &&
+             data.proteinGrams is number && data.proteinGrams >= 0 && data.proteinGrams <= 1000 &&
+             data.carbsGrams is number && data.carbsGrams >= 0 && data.carbsGrams <= 1000 &&
+             data.fatGrams is number && data.fatGrams >= 0 && data.fatGrams <= 1000 &&
+             data.fiberGrams is number && data.fiberGrams >= 0 && data.fiberGrams <= 500 &&
+             data.sugarGrams is number && data.sugarGrams >= 0 && data.sugarGrams <= 500 &&
+             data.sodiumMg is int && data.sodiumMg >= 0 && data.sodiumMg <= 50000 &&
+             data.favorite is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId}/recipes/{recipeId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(recipeId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(recipeId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'title', 'description', 'category', 'servings',
+                         'prepTimeMinutes', 'cookTimeMinutes', 'photoUrl', 'localPhotoPath',
+                         'photoThumbnailBase64', 'sourceUrl', 'sourcePlatform',
+                         'ingredients', 'directions', 'notes', 'calories',
+                         'proteinGrams', 'carbsGrams', 'fatGrams', 'fiberGrams',
+                         'sugarGrams', 'sodiumMg', 'favorite', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'title', 'description', 'category', 'servings',
+                         'prepTimeMinutes', 'cookTimeMinutes', 'photoUrl', 'localPhotoPath',
+                         'photoThumbnailBase64', 'sourceUrl', 'sourcePlatform',
+                         'ingredients', 'directions', 'notes', 'calories',
+                         'proteinGrams', 'carbsGrams', 'fatGrams', 'fiberGrams',
+                         'sugarGrams', 'sodiumMg', 'favorite', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidRecipe(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(recipeId) &&
+                       isValidRecipe(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Action 1: Toggle favorite
+                         incoming().diff(existing()).affectedKeys().hasOnly(['favorite', 'updatedAt']) ||
+                         // Action 2: Update notes
+                         incoming().diff(existing()).affectedKeys().hasOnly(['notes', 'updatedAt']) ||
+                         // Action 3: Update photo
+                         incoming().diff(existing()).affectedKeys().hasOnly(['photoUrl', 'localPhotoPath', 'photoThumbnailBase64', 'updatedAt']) ||
+                         // Action 4: Full recipe edit
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'description', 'category', 'servings',
+                           'prepTimeMinutes', 'cookTimeMinutes', 'photoUrl', 'localPhotoPath',
+                           'photoThumbnailBase64', 'sourceUrl', 'sourcePlatform',
+                           'ingredients', 'directions', 'notes', 'calories',
+                           'proteinGrams', 'carbsGrams', 'fatGrams', 'fiberGrams',
+                           'sugarGrams', 'sodiumMg', 'favorite', 'updatedAt'
+                         ])
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(recipeId);
+    }
+  }
+}
