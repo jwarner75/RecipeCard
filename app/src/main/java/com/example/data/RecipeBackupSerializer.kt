@@ -18,6 +18,9 @@ data class RecipeBackupPayload(
 
 object RecipeBackupSerializer {
 
+    const val BACKUP_FILE_NAME = "recipecard_backup.json"
+    const val BACKUP_MIME_TYPE = "application/json"
+
     private const val FORMAT_ID = "recipecard_backup"
     private const val CURRENT_VERSION = 1
 

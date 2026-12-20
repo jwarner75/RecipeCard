@@ -19,7 +19,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,17 +29,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.example.auth.signOutUser
 import com.example.data.AiPhotoService
 import com.example.data.AppSettings
 import com.example.data.AppSettingsRepository
-import com.example.data.GoogleDriveBackupService
 import com.example.data.NetworkMonitor
 import com.example.data.NutritionEstimationService
 import com.example.data.RecipeRepository
@@ -52,7 +48,9 @@ import com.example.ui.components.BakingTimerOverlay
 import com.example.ui.components.DriveBackupSheet
 import com.example.ui.components.PhotoSourceSheet
 import com.example.ui.components.SettingsSheet
+import com.example.ui.components.UnitConverterOverlay
 import com.example.ui.components.rememberBakingTimerState
+import com.example.ui.components.rememberUnitConverterOverlayState
 import com.example.ui.screens.RecipeCardDetailScreen
 import com.example.ui.screens.RecipeEditorScreen
 import com.example.ui.screens.RecipeLibraryScreen
@@ -61,9 +59,6 @@ import com.example.util.SavedPhotoResult
 import com.example.viewmodel.AiPhotoUiState
 import com.example.viewmodel.RecipeBoxViewModel
 import com.example.viewmodel.RecipesUiState
-import com.google.firebase.Firebase
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.auth
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -100,6 +95,9 @@ class MainActivity : ComponentActivity() {
                     onToggleBakingTimer = { enabled ->
                         appScope.launch { settingsRepository.setBakingTimerEnabled(enabled) }
                     },
+                    onToggleUnitConverter = { enabled ->
+                        appScope.launch { settingsRepository.setUnitConverterEnabled(enabled) }
+                    },
                     onSelectUnitPreference = { pref ->
                         appScope.launch { settingsRepository.setUnitPreference(pref) }
                     }
@@ -127,41 +125,27 @@ fun AppNavigation(
     appSettings: AppSettings,
     onToggleAutoRotate: (Boolean) -> Unit,
     onToggleBakingTimer: (Boolean) -> Unit,
-    onSelectUnitPreference: (RecipeUnitPreference) -> Unit,
-    auth: FirebaseAuth = Firebase.auth
+    onToggleUnitConverter: (Boolean) -> Unit,
+    onSelectUnitPreference: (RecipeUnitPreference) -> Unit
 ) {
-    var currentUser by remember { mutableStateOf(auth.currentUser) }
-
-    DisposableEffect(auth) {
-        val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
-            currentUser = firebaseAuth.currentUser
-        }
-        auth.addAuthStateListener(listener)
-        onDispose { auth.removeAuthStateListener(listener) }
-    }
-
     RecipeBoxApp(
-        userEmail = currentUser?.email,
         appSettings = appSettings,
         onToggleAutoRotate = onToggleAutoRotate,
         onToggleBakingTimer = onToggleBakingTimer,
-        onSelectUnitPreference = onSelectUnitPreference,
-        onRefreshAuthUser = { currentUser = auth.currentUser }
+        onToggleUnitConverter = onToggleUnitConverter,
+        onSelectUnitPreference = onSelectUnitPreference
     )
 }
 
 @Composable
 private fun RecipeBoxApp(
-    userEmail: String?,
     appSettings: AppSettings,
     onToggleAutoRotate: (Boolean) -> Unit,
     onToggleBakingTimer: (Boolean) -> Unit,
-    onSelectUnitPreference: (RecipeUnitPreference) -> Unit,
-    onRefreshAuthUser: () -> Unit
+    onToggleUnitConverter: (Boolean) -> Unit,
+    onSelectUnitPreference: (RecipeUnitPreference) -> Unit
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
 
     val viewModel: RecipeBoxViewModel = viewModel(
         factory = viewModelFactory {
@@ -175,7 +159,6 @@ private fun RecipeBoxApp(
                     repository = RecipeRepository(recipeDao),
                     aiPhotoService = AiPhotoService(),
                     nutritionService = NutritionEstimationService(),
-                    driveBackupService = GoogleDriveBackupService(),
                     networkMonitor = networkMonitor
                 )
             }
@@ -189,8 +172,7 @@ private fun RecipeBoxApp(
     val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
     val aiPhotoState by viewModel.aiPhotoState.collectAsStateWithLifecycle()
     val statusBanner by viewModel.statusBanner.collectAsStateWithLifecycle()
-    val driveBackupState by viewModel.driveBackupState.collectAsStateWithLifecycle()
-    val driveBackupInfo by viewModel.driveBackupInfo.collectAsStateWithLifecycle()
+    val backupState by viewModel.backupState.collectAsStateWithLifecycle()
     val calculatingNutritionRecipeIds by viewModel.calculatingNutritionRecipeIds.collectAsStateWithLifecycle()
     val editorNutritionState by viewModel.editorNutritionState.collectAsStateWithLifecycle()
 
@@ -201,12 +183,25 @@ private fun RecipeBoxApp(
     var editorPhotoOverride by remember { mutableStateOf<SavedPhotoResult?>(null) }
     val defaultUnitPreference = appSettings.unitPreference
     val bakingTimerState = rememberBakingTimerState()
+    val unitConverterState = rememberUnitConverterOverlayState()
 
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(appSettings.bakingTimerEnabled) {
         if (appSettings.bakingTimerEnabled) {
             bakingTimerState.isExpanded = true
+        }
+    }
+
+    LaunchedEffect(appSettings.unitConverterEnabled) {
+        if (appSettings.unitConverterEnabled) {
+            unitConverterState.isExpanded = true
+        }
+    }
+
+    LaunchedEffect(activePane) {
+        if (appSettings.unitConverterEnabled && activePane is ActivePane.Edit) {
+            unitConverterState.isExpanded = true
         }
     }
 
@@ -498,6 +493,13 @@ private fun RecipeBoxApp(
         }
     }
 
+        if (appSettings.unitConverterEnabled) {
+            UnitConverterOverlay(
+                converterState = unitConverterState,
+                onClose = { onToggleUnitConverter(false) }
+            )
+        }
+
         if (appSettings.bakingTimerEnabled) {
             BakingTimerOverlay(
                 timerState = bakingTimerState,
@@ -509,15 +511,13 @@ private fun RecipeBoxApp(
     if (showSettingsSheet) {
         SettingsSheet(
             settings = appSettings,
-            userEmail = userEmail,
             recipeCount = allRecipes.size,
             onToggleAutoRotate = onToggleAutoRotate,
             onToggleBakingTimer = onToggleBakingTimer,
+            onToggleUnitConverter = onToggleUnitConverter,
             onSelectUnitPreference = onSelectUnitPreference,
-            onSignInSuccess = onRefreshAuthUser,
-            onSignOut = { signOutUser(credentialManager, scope) },
-            onOpenDriveBackup = {
-                viewModel.resetDriveBackupState()
+            onOpenBackup = {
+                viewModel.resetBackupState()
                 showBackupSheet = true
             },
             onDismiss = { showSettingsSheet = false }
@@ -526,25 +526,16 @@ private fun RecipeBoxApp(
 
     if (showBackupSheet) {
         DriveBackupSheet(
-            userEmail = userEmail,
             recipeCount = allRecipes.size,
-            isOnline = isOnline,
-            backupState = driveBackupState,
-            backupInfo = driveBackupInfo,
+            backupState = backupState,
             onDismiss = {
                 showBackupSheet = false
-                viewModel.resetDriveBackupState()
+                viewModel.resetBackupState()
             },
-            onRefreshDriveInfo = viewModel::refreshDriveBackupInfo,
-            onExportToDrive = viewModel::exportDatabaseToDrive,
-            onImportFromDrive = { token, skipDuplicates ->
-                viewModel.importDatabaseFromDrive(
-                    context = context,
-                    accessToken = token,
-                    skipDuplicates = skipDuplicates
-                )
+            onPrepareShareFile = { onReady ->
+                viewModel.prepareBackupShareFile(context, onReady)
             },
-            onDriveAuthError = viewModel::setDriveBackupError,
+            onBackupError = viewModel::setBackupError,
             onExportToUri = { uri ->
                 viewModel.exportDatabaseToUri(context, uri)
             },

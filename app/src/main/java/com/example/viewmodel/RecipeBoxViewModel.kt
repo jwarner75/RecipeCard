@@ -6,8 +6,6 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.AiPhotoService
-import com.example.data.DriveBackupFileInfo
-import com.example.data.GoogleDriveBackupService
 import com.example.data.NetworkMonitor
 import com.example.data.NutritionEstimationService
 import com.example.data.NutritionFacts
@@ -15,6 +13,7 @@ import com.example.data.RecipeBackupSerializer
 import com.example.data.RecipeRepository
 import com.example.model.Recipe
 import com.example.model.RecipeIngredient
+import com.example.util.BackupShareHelper
 import com.example.util.PhotoStorageHelper
 import com.example.util.SavedPhotoResult
 import kotlinx.coroutines.CancellationException
@@ -45,11 +44,11 @@ sealed interface AiPhotoUiState {
     data class Error(val message: String) : AiPhotoUiState
 }
 
-sealed interface DriveBackupUiState {
-    data object Idle : DriveBackupUiState
-    data class Loading(val message: String) : DriveBackupUiState
-    data class Success(val message: String) : DriveBackupUiState
-    data class Error(val message: String) : DriveBackupUiState
+sealed interface BackupUiState {
+    data object Idle : BackupUiState
+    data class Loading(val message: String) : BackupUiState
+    data class Success(val message: String) : BackupUiState
+    data class Error(val message: String) : BackupUiState
 }
 
 sealed interface EditorNutritionUiState {
@@ -63,7 +62,6 @@ class RecipeBoxViewModel(
     private val repository: RecipeRepository,
     private val aiPhotoService: AiPhotoService,
     private val nutritionService: NutritionEstimationService,
-    private val driveBackupService: GoogleDriveBackupService,
     private val networkMonitor: NetworkMonitor
 ) : ViewModel() {
 
@@ -79,11 +77,8 @@ class RecipeBoxViewModel(
     private val _statusBanner = MutableStateFlow<String?>(null)
     val statusBanner: StateFlow<String?> = _statusBanner.asStateFlow()
 
-    private val _driveBackupState = MutableStateFlow<DriveBackupUiState>(DriveBackupUiState.Idle)
-    val driveBackupState: StateFlow<DriveBackupUiState> = _driveBackupState.asStateFlow()
-
-    private val _driveBackupInfo = MutableStateFlow<DriveBackupFileInfo?>(null)
-    val driveBackupInfo: StateFlow<DriveBackupFileInfo?> = _driveBackupInfo.asStateFlow()
+    private val _backupState = MutableStateFlow<BackupUiState>(BackupUiState.Idle)
+    val backupState: StateFlow<BackupUiState> = _backupState.asStateFlow()
 
     private val _calculatingNutritionRecipeIds = MutableStateFlow<Set<String>>(emptySet())
     val calculatingNutritionRecipeIds: StateFlow<Set<String>> = _calculatingNutritionRecipeIds.asStateFlow()
@@ -459,85 +454,46 @@ class RecipeBoxViewModel(
         }
     }
 
-    fun resetDriveBackupState() {
-        _driveBackupState.value = DriveBackupUiState.Idle
+    fun resetBackupState() {
+        _backupState.value = BackupUiState.Idle
     }
 
-    fun setDriveBackupError(message: String) {
-        _driveBackupState.value = DriveBackupUiState.Error(message)
+    fun setBackupError(message: String) {
+        _backupState.value = BackupUiState.Error(message)
     }
 
-    fun refreshDriveBackupInfo(accessToken: String) {
-        viewModelScope.launch {
-            _driveBackupState.value = DriveBackupUiState.Loading("Checking Google Drive backup...")
-            driveBackupService.findLatestBackupFile(accessToken).fold(
-                onSuccess = { info ->
-                    _driveBackupInfo.value = info
-                    _driveBackupState.value = DriveBackupUiState.Idle
-                },
-                onFailure = { error ->
-                    _driveBackupState.value = DriveBackupUiState.Error(
-                        error.localizedMessage ?: "Could not check Google Drive backup."
-                    )
-                }
-            )
-        }
-    }
-
-    fun exportDatabaseToDrive(accessToken: String) {
-        val recipes = (allRecipesState.value as? RecipesUiState.Success)?.recipes.orEmpty()
-        viewModelScope.launch {
-            _driveBackupState.value = DriveBackupUiState.Loading(
-                "Exporting ${recipes.size} recipe(s) to Google Drive..."
-            )
-            driveBackupService.exportRecipes(accessToken, recipes).fold(
-                onSuccess = { result ->
-                    _driveBackupInfo.value = result.fileInfo
-                    val msg = "Backed up ${result.exportedCount} recipe card(s) to Google Drive."
-                    _driveBackupState.value = DriveBackupUiState.Success(msg)
-                    _statusBanner.value = msg
-                },
-                onFailure = { error ->
-                    _driveBackupState.value = DriveBackupUiState.Error(
-                        error.localizedMessage ?: "Failed to export to Google Drive."
-                    )
-                }
-            )
-        }
-    }
-
-    fun importDatabaseFromDrive(
+    fun prepareBackupShareFile(
         context: Context,
-        accessToken: String,
-        skipDuplicates: Boolean
+        onReady: (File) -> Unit
     ) {
-        val existingRecipes = (allRecipesState.value as? RecipesUiState.Success)?.recipes.orEmpty()
+        val recipes = (allRecipesState.value as? RecipesUiState.Success)?.recipes.orEmpty()
+        if (recipes.isEmpty()) {
+            _backupState.value = BackupUiState.Error("There are no recipes to export yet.")
+            return
+        }
         viewModelScope.launch {
-            _driveBackupState.value = DriveBackupUiState.Loading("Downloading backup from Google Drive...")
-            driveBackupService.importRecipes(accessToken).fold(
-                onSuccess = { result ->
-                    _driveBackupInfo.value = result.fileInfo
-                    restoreRecipesPayload(
-                        context = context,
-                        recipes = result.payload.recipes,
-                        skipDuplicates = skipDuplicates,
-                        existingRecipes = existingRecipes,
-                        sourceLabel = "Google Drive"
-                    )
-                },
-                onFailure = { error ->
-                    _driveBackupState.value = DriveBackupUiState.Error(
-                        error.localizedMessage ?: "Failed to import from Google Drive."
-                    )
+            _backupState.value = BackupUiState.Loading("Preparing backup file...")
+            try {
+                val json = RecipeBackupSerializer.toJson(recipes)
+                val file = withContext(Dispatchers.IO) {
+                    BackupShareHelper.writeTempBackupFile(context, json)
                 }
-            )
+                _backupState.value = BackupUiState.Idle
+                onReady(file)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _backupState.value = BackupUiState.Error(
+                    e.localizedMessage ?: "Failed to prepare backup file."
+                )
+            }
         }
     }
 
     fun exportDatabaseToUri(context: Context, uri: Uri) {
         val recipes = (allRecipesState.value as? RecipesUiState.Success)?.recipes.orEmpty()
         viewModelScope.launch {
-            _driveBackupState.value = DriveBackupUiState.Loading("Writing backup file...")
+            _backupState.value = BackupUiState.Loading("Writing backup file...")
             try {
                 val json = RecipeBackupSerializer.toJson(recipes)
                 withContext(Dispatchers.IO) {
@@ -545,14 +501,14 @@ class RecipeBoxViewModel(
                         out.write(json.toByteArray(Charsets.UTF_8))
                     } ?: throw IllegalStateException("Unable to open destination file.")
                 }
-                val msg = "Exported ${recipes.size} recipe card(s) to file."
-                _driveBackupState.value = DriveBackupUiState.Success(msg)
+                val msg = "Saved ${recipes.size} recipe card(s) to backup file."
+                _backupState.value = BackupUiState.Success(msg)
                 _statusBanner.value = msg
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _driveBackupState.value = DriveBackupUiState.Error(
-                    e.localizedMessage ?: "Failed to export file."
+                _backupState.value = BackupUiState.Error(
+                    e.localizedMessage ?: "Failed to save backup file."
                 )
             }
         }
@@ -561,7 +517,7 @@ class RecipeBoxViewModel(
     fun importDatabaseFromUri(context: Context, uri: Uri, skipDuplicates: Boolean) {
         val existingRecipes = (allRecipesState.value as? RecipesUiState.Success)?.recipes.orEmpty()
         viewModelScope.launch {
-            _driveBackupState.value = DriveBackupUiState.Loading("Reading backup file...")
+            _backupState.value = BackupUiState.Loading("Reading backup file...")
             try {
                 val raw = withContext(Dispatchers.IO) {
                     context.contentResolver.openInputStream(uri)?.bufferedReader()?.use {
@@ -579,7 +535,7 @@ class RecipeBoxViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _driveBackupState.value = DriveBackupUiState.Error(
+                _backupState.value = BackupUiState.Error(
                     e.localizedMessage ?: "Failed to import backup file."
                 )
             }
@@ -594,10 +550,10 @@ class RecipeBoxViewModel(
         sourceLabel: String
     ) {
         if (recipes.isEmpty()) {
-            _driveBackupState.value = DriveBackupUiState.Error("The backup in $sourceLabel contains no recipes.")
+            _backupState.value = BackupUiState.Error("The $sourceLabel contains no recipes.")
             return
         }
-        _driveBackupState.value = DriveBackupUiState.Loading("Restoring ${recipes.size} recipe(s)...")
+        _backupState.value = BackupUiState.Loading("Restoring ${recipes.size} recipe(s)...")
         repository.importRecipesBatch(
             recipesToImport = recipes,
             skipDuplicates = skipDuplicates,
@@ -621,11 +577,11 @@ class RecipeBoxViewModel(
                     }
                     append(".")
                 }
-                _driveBackupState.value = DriveBackupUiState.Success(msg)
+                _backupState.value = BackupUiState.Success(msg)
                 _statusBanner.value = msg
             },
             onFailure = { error ->
-                _driveBackupState.value = DriveBackupUiState.Error(
+                _backupState.value = BackupUiState.Error(
                     error.localizedMessage ?: "Failed to restore recipes."
                 )
             }

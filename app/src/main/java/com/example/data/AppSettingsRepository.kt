@@ -43,6 +43,7 @@ enum class RecipeUnitPreference(
 data class AppSettings(
     val autoRotateEnabled: Boolean = true,
     val bakingTimerEnabled: Boolean = false,
+    val unitConverterEnabled: Boolean = false,
     val unitPreference: RecipeUnitPreference = RecipeUnitPreference.ORIGINAL
 )
 
@@ -63,6 +64,7 @@ class AppSettingsRepository(context: Context) {
             AppSettings(
                 autoRotateEnabled = autoRotate,
                 bakingTimerEnabled = prefs[KEY_BAKING_TIMER_ENABLED] ?: false,
+                unitConverterEnabled = prefs[KEY_UNIT_CONVERTER_ENABLED] ?: false,
                 unitPreference = RecipeUnitPreference.fromStored(prefs[KEY_UNIT_PREFERENCE])
             )
         }
@@ -79,6 +81,12 @@ class AppSettingsRepository(context: Context) {
         }
     }
 
+    suspend fun setUnitConverterEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_UNIT_CONVERTER_ENABLED] = enabled
+        }
+    }
+
     suspend fun setUnitPreference(preference: RecipeUnitPreference) {
         dataStore.edit { prefs ->
             prefs[KEY_UNIT_PREFERENCE] = preference.name
@@ -88,6 +96,7 @@ class AppSettingsRepository(context: Context) {
     private companion object {
         val KEY_AUTO_ROTATE_ENABLED = booleanPreferencesKey("auto_rotate_enabled")
         val KEY_BAKING_TIMER_ENABLED = booleanPreferencesKey("baking_timer_enabled")
+        val KEY_UNIT_CONVERTER_ENABLED = booleanPreferencesKey("unit_converter_enabled")
         val KEY_LEGACY_ORIENTATION_MODE = stringPreferencesKey("orientation_mode")
         val KEY_UNIT_PREFERENCE = stringPreferencesKey("unit_preference")
     }

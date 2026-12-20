@@ -1,11 +1,10 @@
 package com.example.ui.components
 
-import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.net.Uri
-import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,20 +18,18 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AddToDrive
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.CloudDone
-import androidx.compose.material.icons.rounded.CloudDownload
-import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FileOpen
-import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.SaveAlt
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -44,7 +41,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,103 +48,31 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.auth.DriveAuthResolution
-import com.example.auth.authorizeGoogleDrive
-import com.example.data.DriveBackupFileInfo
-import com.example.data.GoogleDriveBackupService
-import com.example.viewmodel.DriveBackupUiState
-import com.google.android.gms.auth.api.identity.Identity
-import kotlinx.coroutines.launch
-
-private enum class PendingDriveAction {
-    CHECK,
-    EXPORT,
-    IMPORT
-}
+import com.example.data.RecipeBackupSerializer
+import com.example.util.BackupShareHelper
+import com.example.viewmodel.BackupUiState
+import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DriveBackupSheet(
-    userEmail: String?,
     recipeCount: Int,
-    isOnline: Boolean,
-    backupState: DriveBackupUiState,
-    backupInfo: DriveBackupFileInfo?,
+    backupState: BackupUiState,
     onDismiss: () -> Unit,
-    onRefreshDriveInfo: (accessToken: String) -> Unit,
-    onExportToDrive: (accessToken: String) -> Unit,
-    onImportFromDrive: (accessToken: String, skipDuplicates: Boolean) -> Unit,
-    onDriveAuthError: (String) -> Unit,
+    onPrepareShareFile: (onReady: (File) -> Unit) -> Unit,
+    onBackupError: (String) -> Unit,
     onExportToUri: (Uri) -> Unit,
     onImportFromUri: (Uri, Boolean) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
 
     var skipDuplicates by remember { mutableStateOf(true) }
-    var pendingAction by remember { mutableStateOf<PendingDriveAction?>(null) }
-    var authorizing by remember { mutableStateOf(false) }
-
-    val isLoading = authorizing || backupState is DriveBackupUiState.Loading
-
-    fun executeDriveAction(action: PendingDriveAction, accessToken: String) {
-        when (action) {
-            PendingDriveAction.CHECK -> onRefreshDriveInfo(accessToken)
-            PendingDriveAction.EXPORT -> onExportToDrive(accessToken)
-            PendingDriveAction.IMPORT -> onImportFromDrive(accessToken, skipDuplicates)
-        }
-    }
-
-    val consentLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartIntentSenderForResult()
-    ) { activityResult ->
-        val action = pendingAction
-        pendingAction = null
-        authorizing = false
-        if (activityResult.resultCode == Activity.RESULT_OK && activityResult.data != null) {
-            try {
-                val authResult = Identity.getAuthorizationClient(context)
-                    .getAuthorizationResultFromIntent(activityResult.data!!)
-                val token = authResult.accessToken
-                if (!token.isNullOrBlank() && action != null) {
-                    executeDriveAction(action, token)
-                } else {
-                    onDriveAuthError("Google Drive authorization returned no access token.")
-                }
-            } catch (e: Exception) {
-                onDriveAuthError(e.localizedMessage ?: "Failed to complete Google Drive authorization.")
-            }
-        } else {
-            onDriveAuthError("Google Drive access permission was cancelled.")
-        }
-    }
-
-    fun startDriveFlow(action: PendingDriveAction) {
-        if (isLoading) return
-        scope.launch {
-            authorizing = true
-            when (val resolution = authorizeGoogleDrive(context, GoogleDriveBackupService.DRIVE_FILE_SCOPE)) {
-                is DriveAuthResolution.Authorized -> {
-                    authorizing = false
-                    executeDriveAction(action, resolution.accessToken)
-                }
-                is DriveAuthResolution.NeedsConsent -> {
-                    pendingAction = action
-                    consentLauncher.launch(
-                        IntentSenderRequest.Builder(resolution.intentSender).build()
-                    )
-                }
-                is DriveAuthResolution.Error -> {
-                    authorizing = false
-                    onDriveAuthError(resolution.message)
-                }
-            }
-        }
-    }
+    val isDriveInstalled = remember(context) { BackupShareHelper.isGoogleDriveInstalled(context) }
+    val isLoading = backupState is BackupUiState.Loading
 
     val createDocumentLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/json")
+        contract = ActivityResultContracts.CreateDocument(RecipeBackupSerializer.BACKUP_MIME_TYPE)
     ) { uri ->
         if (uri != null) {
             onExportToUri(uri)
@@ -160,6 +84,34 @@ fun DriveBackupSheet(
     ) { uri ->
         if (uri != null) {
             onImportFromUri(uri, skipDuplicates)
+        }
+    }
+
+    fun launchSaveToGoogleDrive() {
+        onPrepareShareFile { file ->
+            try {
+                val driveIntent = BackupShareHelper.buildSaveToDriveIntent(context, file)
+                    ?: BackupShareHelper.buildShareChooserIntent(context, file)
+                context.startActivity(driveIntent)
+            } catch (_: ActivityNotFoundException) {
+                try {
+                    context.startActivity(BackupShareHelper.buildShareChooserIntent(context, file))
+                } catch (e: Exception) {
+                    onBackupError(e.localizedMessage ?: "Could not open Google Drive or Share menu.")
+                }
+            } catch (e: Exception) {
+                onBackupError(e.localizedMessage ?: "Could not open Google Drive.")
+            }
+        }
+    }
+
+    fun launchShareBackup() {
+        onPrepareShareFile { file ->
+            try {
+                context.startActivity(BackupShareHelper.buildShareChooserIntent(context, file))
+            } catch (e: Exception) {
+                onBackupError(e.localizedMessage ?: "Could not open share menu.")
+            }
         }
     }
 
@@ -176,26 +128,20 @@ fun DriveBackupSheet(
                 .padding(horizontal = 24.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Backup & Restore",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "Save your recipe box to Google Drive before uninstalling or switching devices.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = "Backup & Restore",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "Save your recipes to Google Drive, your device, or share a backup file anytime. No sign-in required.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
 
-            // Account & Drive Backup Status Card
+            // Local Library Summary Card
             Surface(
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                 shape = MaterialTheme.shapes.medium,
@@ -206,84 +152,42 @@ fun DriveBackupSheet(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.CloudDone,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
+                        Icon(
+                            imageVector = if (isDriveInstalled) {
+                                Icons.Rounded.AddToDrive
+                            } else {
+                                Icons.Rounded.PhoneAndroid
+                            },
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Column {
+                            Text(
+                                text = "$recipeCount recipe card(s) on this device",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurface
                             )
-                            Column {
-                                Text(
-                                    text = userEmail ?: "Signed-in Google Account",
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = "$recipeCount recipe card(s) in current library",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-
-                        IconButton(
-                            onClick = { startDriveFlow(PendingDriveAction.CHECK) },
-                            enabled = isOnline && !isLoading,
-                            modifier = Modifier.testTag("drive_refresh_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Refresh,
-                                contentDescription = "Check Google Drive backup"
+                            Text(
+                                text = if (isDriveInstalled) {
+                                    "Google Drive app detected — ready to save backups directly."
+                                } else {
+                                    "Install Google Drive to save directly, or use Save to File / Share."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
 
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-                    if (backupInfo != null) {
-                        val sizeText = Formatter.formatShortFileSize(context, backupInfo.sizeBytes)
-                        val modifiedLabel = formatIsoTimestamp(backupInfo.modifiedTime)
-                        Text(
-                            text = "Drive backup: ${backupInfo.name} ($sizeText)",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.secondary
-                        )
-                        if (modifiedLabel.isNotBlank()) {
-                            Text(
-                                text = "Last updated: $modifiedLabel",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    } else {
-                        Text(
-                            text = "Backup file: ${GoogleDriveBackupService.BACKUP_FILE_NAME} (tap refresh to check Drive)",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-
-            if (!isOnline) {
-                Surface(
-                    color = MaterialTheme.colorScheme.tertiaryContainer,
-                    shape = MaterialTheme.shapes.small,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
                     Text(
-                        text = "You are offline. Google Drive backup requires an internet connection, or you can export/import a local JSON file below.",
+                        text = "Backup file: ${RecipeBackupSerializer.BACKUP_FILE_NAME}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer,
-                        modifier = Modifier.padding(12.dp)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -292,7 +196,7 @@ fun DriveBackupSheet(
             Surface(
                 color = MaterialTheme.colorScheme.surface,
                 shape = MaterialTheme.shapes.medium,
-                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -302,7 +206,11 @@ fun DriveBackupSheet(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 12.dp)
+                    ) {
                         Text(
                             text = "Skip duplicate recipes on import",
                             style = MaterialTheme.typography.titleSmall,
@@ -324,107 +232,66 @@ fun DriveBackupSheet(
             }
 
             // Status Banner (Loading / Success / Error)
-            if (authorizing) {
-                StatusBannerCard(
-                    isLoading = true,
-                    isError = false,
-                    message = "Authorizing Google Drive access..."
-                )
-            } else {
-                when (backupState) {
-                    is DriveBackupUiState.Idle -> Unit
-                    is DriveBackupUiState.Loading -> {
-                        StatusBannerCard(
-                            isLoading = true,
-                            isError = false,
-                            message = backupState.message
-                        )
-                    }
-                    is DriveBackupUiState.Success -> {
-                        StatusBannerCard(
-                            isLoading = false,
-                            isError = false,
-                            message = backupState.message
-                        )
-                    }
-                    is DriveBackupUiState.Error -> {
-                        StatusBannerCard(
-                            isLoading = false,
-                            isError = true,
-                            message = backupState.message
-                        )
-                    }
+            when (backupState) {
+                is BackupUiState.Idle -> Unit
+                is BackupUiState.Loading -> {
+                    StatusBannerCard(
+                        isLoading = true,
+                        isError = false,
+                        message = backupState.message
+                    )
+                }
+                is BackupUiState.Success -> {
+                    StatusBannerCard(
+                        isLoading = false,
+                        isError = false,
+                        message = backupState.message
+                    )
+                }
+                is BackupUiState.Error -> {
+                    StatusBannerCard(
+                        isLoading = false,
+                        isError = true,
+                        message = backupState.message
+                    )
                 }
             }
 
-            // Google Drive Actions
+            // Save / Export Actions
             Text(
-                text = "Google Drive",
+                text = "Export Backup",
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            Button(
-                onClick = { startDriveFlow(PendingDriveAction.EXPORT) },
-                enabled = isOnline && !isLoading && recipeCount > 0,
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .testTag("drive_export_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.CloudUpload,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    if (recipeCount == 0) "No Recipes to Export"
-                    else "Export $recipeCount Recipe(s) to Google Drive"
-                )
-            }
-
-            OutlinedButton(
-                onClick = { startDriveFlow(PendingDriveAction.IMPORT) },
-                enabled = isOnline && !isLoading,
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .testTag("drive_import_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.CloudDownload,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Import from Google Drive")
-            }
-
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant,
-                modifier = Modifier.padding(vertical = 2.dp)
-            )
-
-            // Local Device JSON File Actions
-            Text(
-                text = "Device JSON File",
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                OutlinedButton(
-                    onClick = { createDocumentLauncher.launch(GoogleDriveBackupService.BACKUP_FILE_NAME) },
+            if (isDriveInstalled) {
+                Button(
+                    onClick = { launchSaveToGoogleDrive() },
                     enabled = !isLoading && recipeCount > 0,
                     shape = MaterialTheme.shapes.medium,
                     modifier = Modifier
-                        .weight(1f)
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .testTag("save_to_drive_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AddToDrive,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        if (recipeCount == 0) "No Recipes to Export"
+                        else "Save to Google Drive"
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = { createDocumentLauncher.launch(RecipeBackupSerializer.BACKUP_FILE_NAME) },
+                    enabled = !isLoading && recipeCount > 0,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier
+                        .fillMaxWidth()
                         .height(48.dp)
                         .testTag("file_export_button")
                 ) {
@@ -433,32 +300,89 @@ fun DriveBackupSheet(
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Export JSON")
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Save to Drive / File")
                 }
-
-                OutlinedButton(
-                    onClick = {
-                        openDocumentLauncher.launch(
-                            arrayOf("application/json", "text/plain", "*/*")
-                        )
-                    },
-                    enabled = !isLoading,
+            } else {
+                Button(
+                    onClick = { createDocumentLauncher.launch(RecipeBackupSerializer.BACKUP_FILE_NAME) },
+                    enabled = !isLoading && recipeCount > 0,
                     shape = MaterialTheme.shapes.medium,
                     modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .testTag("file_import_button")
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .testTag("file_export_button")
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.FileOpen,
+                        imageVector = Icons.Rounded.SaveAlt,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Import JSON")
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        if (recipeCount == 0) "No Recipes to Export"
+                        else "Save to Drive / File"
+                    )
                 }
             }
+
+            OutlinedButton(
+                onClick = { launchShareBackup() },
+                enabled = !isLoading && recipeCount > 0,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("share_backup_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Share,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Share Backup")
+            }
+
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outlineVariant,
+                modifier = Modifier.padding(vertical = 2.dp)
+            )
+
+            // Restore / Import Action
+            Text(
+                text = "Restore Backup",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            OutlinedButton(
+                onClick = {
+                    openDocumentLauncher.launch(
+                        arrayOf(RecipeBackupSerializer.BACKUP_MIME_TYPE, "text/plain", "*/*")
+                    )
+                },
+                enabled = !isLoading,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("file_import_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.FileOpen,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Restore from Drive / File")
+            }
+
+            Text(
+                text = "Tip: In the file picker, open the top-left menu (☰) to choose Google Drive folders when saving or restoring.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
 
             Spacer(modifier = Modifier.height(12.dp))
         }
@@ -487,7 +411,7 @@ private fun StatusBannerCard(
         shape = MaterialTheme.shapes.small,
         modifier = Modifier
             .fillMaxWidth()
-            .testTag(if (isError) "drive_backup_error" else "drive_backup_status")
+            .testTag(if (isError) "backup_error" else "backup_status")
     ) {
         Row(
             modifier = Modifier.padding(12.dp),
@@ -515,9 +439,4 @@ private fun StatusBannerCard(
             )
         }
     }
-}
-
-private fun formatIsoTimestamp(iso: String): String {
-    if (iso.isBlank()) return ""
-    return iso.substringBefore(".").replace("T", " ") + if (iso.endsWith("Z")) " UTC" else ""
 }
