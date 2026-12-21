@@ -19,27 +19,34 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.RestaurantMenu
-import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.PhotoSizeSelectLarge
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -51,6 +58,11 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,13 +70,19 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.RecipeSortOrder
+import com.example.data.RecipeViewMode
 import com.example.model.Recipe
 import com.example.model.RecipeCategories
-import com.example.ui.components.RecipePhotoView
+import com.example.ui.components.RecipeCompactListItem
+import com.example.ui.components.RecipeDetailedListCard
+import com.example.ui.components.RecipeIconGridCard
+import com.example.util.sortRecipes
 import com.example.viewmodel.RecipesUiState
 
 @Composable
@@ -72,18 +90,24 @@ fun RecipeLibraryScreen(
     recipesState: RecipesUiState,
     searchQuery: String,
     selectedCategory: String,
+    sortOrder: RecipeSortOrder,
+    viewMode: RecipeViewMode,
     selectedRecipeId: String? = null,
     isOnline: Boolean,
     onSearchQueryChange: (String) -> Unit,
     onCategorySelected: (String) -> Unit,
+    onToggleSortOrder: () -> Unit,
+    onSelectViewMode: (RecipeViewMode) -> Unit,
     onRecipeClick: (Recipe) -> Unit,
     onToggleFavorite: (Recipe) -> Unit,
     onCreateRecipe: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-
+    var showCategoryMenu by remember { mutableStateOf(false) }
+    var showViewMenu by remember { mutableStateOf(false) }
     val hasRecipes = recipesState is RecipesUiState.Success && recipesState.recipes.isNotEmpty()
+    val recipeCount = (recipesState as? RecipesUiState.Success)?.recipes?.size ?: 0
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -110,7 +134,12 @@ fun RecipeLibraryScreen(
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = if (isOnline) "Saved on device • Offline-ready" else "Saved on device • Offline",
+                        text = buildString {
+                            if (hasRecipes) {
+                                append(if (recipeCount == 1) "1 recipe • " else "$recipeCount recipes • ")
+                            }
+                            append(if (isOnline) "Saved on device" else "Offline")
+                        },
                         style = MaterialTheme.typography.labelMedium,
                         color = if (isOnline) {
                             MaterialTheme.colorScheme.secondary
@@ -220,24 +249,170 @@ fun RecipeLibraryScreen(
                     .testTag("recipe_search_input")
             )
 
-            // Category Filters Row
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp),
+            // Category, Sort & View Controls Row
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 2.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                items(RecipeCategories.filterOptions) { category ->
-                    val selected = selectedCategory == category
+                Box(modifier = Modifier.weight(1f)) {
                     FilterChip(
-                        selected = selected,
-                        onClick = { onCategorySelected(category) },
-                        label = { Text(category) },
+                        selected = selectedCategory != "All",
+                        onClick = { showCategoryMenu = true },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.Category,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        trailingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.ArrowDropDown,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        label = {
+                            Text(
+                                text = selectedCategory,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = MaterialTheme.colorScheme.secondary,
-                            selectedLabelColor = MaterialTheme.colorScheme.onSecondary
+                            selectedLabelColor = MaterialTheme.colorScheme.onSecondary,
+                            selectedLeadingIconColor = MaterialTheme.colorScheme.onSecondary,
+                            selectedTrailingIconColor = MaterialTheme.colorScheme.onSecondary
                         ),
-                        modifier = Modifier.testTag("category_chip_${category.lowercase().replace(" ", "_")}")
+                        modifier = Modifier
+                            .semantics {
+                                contentDescription = "Category filter: $selectedCategory. Tap to choose category."
+                            }
+                            .testTag("category_dropdown_button")
                     )
+
+                    DropdownMenu(
+                        expanded = showCategoryMenu,
+                        onDismissRequest = { showCategoryMenu = false },
+                        modifier = Modifier
+                            .heightIn(max = 360.dp)
+                            .testTag("category_dropdown_menu")
+                    ) {
+                        RecipeCategories.filterOptions.forEach { category ->
+                            val isSelected = selectedCategory == category
+                            DropdownMenuItem(
+                                text = { Text(category) },
+                                trailingIcon = if (isSelected) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = "Selected",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                } else null,
+                                onClick = {
+                                    showCategoryMenu = false
+                                    onCategorySelected(category)
+                                },
+                                modifier = Modifier.testTag("category_option_${category.lowercase().replace(" ", "_")}")
+                            )
+                        }
+                    }
+                }
+
+                val nextSortLabel = sortOrder.toggled().label
+                FilterChip(
+                    selected = false,
+                    onClick = onToggleSortOrder,
+                    leadingIcon = {
+                        Icon(
+                            imageVector = if (sortOrder == RecipeSortOrder.ASCENDING) {
+                                Icons.Rounded.ArrowUpward
+                            } else {
+                                Icons.Rounded.ArrowDownward
+                            },
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    },
+                    label = { Text(sortOrder.shortLabel) },
+                    modifier = Modifier
+                        .semantics {
+                            contentDescription = "Sort order: ${sortOrder.label}. Tap to switch to $nextSortLabel."
+                        }
+                        .testTag("sort_order_toggle")
+                )
+
+                Box {
+                            FilterChip(
+                                selected = showViewMenu,
+                                onClick = { showViewMenu = true },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = viewModeIcon(viewMode),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                trailingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.ArrowDropDown,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                },
+                                label = { Text("View") },
+                                modifier = Modifier
+                                    .semantics {
+                                        contentDescription = "Recipe view: ${viewMode.label}. Tap to change layout."
+                                    }
+                                    .testTag("view_mode_button")
+                            )
+
+                            DropdownMenu(
+                                expanded = showViewMenu,
+                                onDismissRequest = { showViewMenu = false },
+                                modifier = Modifier.testTag("view_mode_menu")
+                            ) {
+                                RecipeViewMode.entries.forEach { mode ->
+                                    val isCurrent = mode == viewMode
+                                    DropdownMenuItem(
+                                        text = { Text(mode.label) },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = viewModeIcon(mode),
+                                                contentDescription = null,
+                                                tint = if (isCurrent) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                }
+                                            )
+                                        },
+                                        trailingIcon = if (isCurrent) {
+                                            {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Check,
+                                                    contentDescription = "Selected",
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        } else null,
+                                        onClick = {
+                                            showViewMenu = false
+                                            onSelectViewMode(mode)
+                                        },
+                                        modifier = Modifier.testTag("view_mode_option_${mode.name.lowercase()}")
+                                    )
+                                }
+                            }
                 }
             }
 
@@ -272,7 +447,10 @@ fun RecipeLibraryScreen(
                     }
                 }
                 is RecipesUiState.Success -> {
-                    if (recipesState.recipes.isEmpty()) {
+                    val displayedRecipes = remember(recipesState.recipes, sortOrder) {
+                        sortRecipes(recipesState.recipes, sortOrder)
+                    }
+                    if (displayedRecipes.isEmpty()) {
                         EmptyLibraryState(
                             hasActiveFilter = searchQuery.isNotBlank() || selectedCategory != "All",
                             onClearFilter = {
@@ -284,31 +462,68 @@ fun RecipeLibraryScreen(
                         )
                     } else {
                         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                            val columns = if (maxWidth >= 600.dp) 2 else 1
-                            LazyVerticalGrid(
-                                columns = GridCells.Fixed(columns),
-                                contentPadding = PaddingValues(
-                                    start = 20.dp,
-                                    end = 20.dp,
-                                    top = 8.dp,
-                                    bottom = 32.dp
-                                ),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .navigationBarsPadding()
-                            ) {
-                                items(
-                                    items = recipesState.recipes,
-                                    key = { it.id }
-                                ) { recipe ->
-                                    RecipeLibraryCard(
-                                        recipe = recipe,
-                                        isSelected = recipe.id == selectedRecipeId,
-                                        onClick = { onRecipeClick(recipe) },
-                                        onToggleFavorite = { onToggleFavorite(recipe) }
-                                    )
+                            val gridColumns = when (viewMode) {
+                                RecipeViewMode.LIST,
+                                RecipeViewMode.DETAILED_LIST,
+                                RecipeViewMode.LARGE_ICON -> {
+                                    GridCells.Fixed(if (maxWidth >= 600.dp) 2 else 1)
+                                }
+                                RecipeViewMode.MEDIUM_ICON -> GridCells.Adaptive(minSize = 148.dp)
+                                RecipeViewMode.SMALL_ICON -> GridCells.Adaptive(minSize = 96.dp)
+                            }
+                            val spacing = when (viewMode) {
+                                RecipeViewMode.LIST -> 8.dp
+                                RecipeViewMode.SMALL_ICON -> 8.dp
+                                RecipeViewMode.MEDIUM_ICON -> 10.dp
+                                RecipeViewMode.DETAILED_LIST,
+                                RecipeViewMode.LARGE_ICON -> 12.dp
+                            }
+
+                            key(viewMode) {
+                                LazyVerticalGrid(
+                                    columns = gridColumns,
+                                    contentPadding = PaddingValues(
+                                        start = 20.dp,
+                                        end = 20.dp,
+                                        top = 6.dp,
+                                        bottom = 32.dp
+                                    ),
+                                    horizontalArrangement = Arrangement.spacedBy(spacing),
+                                    verticalArrangement = Arrangement.spacedBy(spacing),
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .navigationBarsPadding()
+                                        .testTag("recipe_collection_${viewMode.name.lowercase()}")
+                                ) {
+                                    items(
+                                        items = displayedRecipes,
+                                        key = { it.id }
+                                    ) { recipe ->
+                                        val isSelected = recipe.id == selectedRecipeId
+                                        when (viewMode) {
+                                            RecipeViewMode.LIST -> RecipeCompactListItem(
+                                                recipe = recipe,
+                                                isSelected = isSelected,
+                                                onClick = { onRecipeClick(recipe) },
+                                                onToggleFavorite = { onToggleFavorite(recipe) }
+                                            )
+                                            RecipeViewMode.DETAILED_LIST -> RecipeDetailedListCard(
+                                                recipe = recipe,
+                                                isSelected = isSelected,
+                                                onClick = { onRecipeClick(recipe) },
+                                                onToggleFavorite = { onToggleFavorite(recipe) }
+                                            )
+                                            RecipeViewMode.SMALL_ICON,
+                                            RecipeViewMode.MEDIUM_ICON,
+                                            RecipeViewMode.LARGE_ICON -> RecipeIconGridCard(
+                                                recipe = recipe,
+                                                viewMode = viewMode,
+                                                isSelected = isSelected,
+                                                onClick = { onRecipeClick(recipe) },
+                                                onToggleFavorite = { onToggleFavorite(recipe) }
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -319,156 +534,12 @@ fun RecipeLibraryScreen(
     }
 }
 
-@Composable
-private fun RecipeLibraryCard(
-    recipe: Recipe,
-    isSelected: Boolean,
-    onClick: () -> Unit,
-    onToggleFavorite: () -> Unit
-) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .testTag("recipe_card_${recipe.id}"),
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(
-            containerColor = if (isSelected) {
-                MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f)
-            } else {
-                MaterialTheme.colorScheme.surface
-            }
-        ),
-        border = androidx.compose.foundation.BorderStroke(
-            width = if (isSelected) 1.5.dp else 1.dp,
-            color = if (isSelected) {
-                MaterialTheme.colorScheme.secondary
-            } else {
-                MaterialTheme.colorScheme.outlineVariant
-            }
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalAlignment = Alignment.Top
-        ) {
-            RecipePhotoView(
-                localPhotoPath = recipe.localPhotoPath,
-                photoThumbnailBase64 = recipe.photoThumbnailBase64,
-                photoUrl = recipe.photoUrl,
-                contentDescription = recipe.title,
-                modifier = Modifier
-                    .size(96.dp)
-                    .clip(MaterialTheme.shapes.small)
-            )
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        shape = MaterialTheme.shapes.extraSmall
-                    ) {
-                        Text(
-                            text = recipe.category,
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                        )
-                    }
-
-                    IconButton(
-                        onClick = onToggleFavorite,
-                        modifier = Modifier.testTag("favorite_btn_${recipe.id}")
-                    ) {
-                        Icon(
-                            imageVector = if (recipe.favorite) {
-                                Icons.Rounded.Favorite
-                            } else {
-                                Icons.Rounded.FavoriteBorder
-                            },
-                            contentDescription = if (recipe.favorite) "Remove favorite" else "Favorite recipe",
-                            tint = if (recipe.favorite) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-
-                Text(
-                    text = recipe.title,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                if (recipe.description.isNotBlank()) {
-                    Text(
-                        text = recipe.description,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val totalMins = recipe.prepTimeMinutes + recipe.cookTimeMinutes
-                    if (totalMins > 0) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Schedule,
-                                contentDescription = null,
-                                modifier = Modifier.size(13.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = "${totalMins}m",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.RestaurantMenu,
-                            contentDescription = null,
-                            modifier = Modifier.size(13.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = "${recipe.servings} servings • ${recipe.ingredients.size} items",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-        }
-    }
+private fun viewModeIcon(mode: RecipeViewMode) = when (mode) {
+    RecipeViewMode.LIST -> Icons.AutoMirrored.Rounded.ViewList
+    RecipeViewMode.DETAILED_LIST -> Icons.Rounded.ViewAgenda
+    RecipeViewMode.SMALL_ICON -> Icons.Rounded.Apps
+    RecipeViewMode.MEDIUM_ICON -> Icons.Rounded.GridView
+    RecipeViewMode.LARGE_ICON -> Icons.Rounded.PhotoSizeSelectLarge
 }
 
 @Composable

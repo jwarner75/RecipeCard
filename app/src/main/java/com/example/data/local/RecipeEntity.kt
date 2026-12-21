@@ -73,7 +73,7 @@ data class RecipeEntity(
             id = idOverride,
             title = recipe.title.trim().take(120),
             description = recipe.description.trim().take(2000),
-            category = recipe.category.trim().ifBlank { "Other" }.take(40),
+            category = com.example.model.RecipeCategories.formatList(listOf(recipe.category)),
             servings = recipe.servings.coerceIn(1, 200),
             prepTimeMinutes = recipe.prepTimeMinutes.coerceIn(0, 1440),
             cookTimeMinutes = recipe.cookTimeMinutes.coerceIn(0, 1440),

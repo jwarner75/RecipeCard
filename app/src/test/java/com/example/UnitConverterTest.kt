@@ -93,4 +93,49 @@ class UnitConverterTest {
         )
         assertEquals("3 cloves", garlicInMl.measure)
     }
+
+    @Test
+    fun convertsVolumeToStandardUsWeightInGrams() {
+        val flourProfile = com.example.util.IngredientWeightLookup.byId("ap_flour")
+        val cupFlour = UnitConverter.convert(1.0, MeasurementUnit.CUP, MeasurementUnit.GRAM, flourProfile)
+        assertEquals(120.0, cupFlour.value, 0.05)
+
+        val tbspFlour = UnitConverter.convert(1.0, MeasurementUnit.TABLESPOON, MeasurementUnit.GRAM, flourProfile)
+        assertEquals(7.5, tbspFlour.value, 0.05)
+
+        val tspFlour = UnitConverter.convert(1.0, MeasurementUnit.TEASPOON, MeasurementUnit.GRAM, flourProfile)
+        assertEquals(2.5, tspFlour.value, 0.05)
+
+        // IngredientScaler matches recipe ingredients automatically when GRAM mode is selected
+        val flour = RecipeIngredient(quantity = 1.0, unit = "cup", name = "all-purpose flour")
+        assertEquals(
+            "120 g",
+            IngredientScaler.formatScaledIngredient(flour, 4, 4, IngredientDisplayUnitMode.GRAM).measure
+        )
+
+        val sugar = RecipeIngredient(quantity = 0.5, unit = "cup", name = "granulated sugar")
+        assertEquals(
+            "100 g",
+            IngredientScaler.formatScaledIngredient(sugar, 4, 4, IngredientDisplayUnitMode.GRAM).measure
+        )
+
+        val butter = RecipeIngredient(quantity = 1.0, unit = "tbsp", name = "unsalted butter")
+        assertEquals(
+            "14 g",
+            IngredientScaler.formatScaledIngredient(butter, 4, 4, IngredientDisplayUnitMode.GRAM).measure
+        )
+
+        val tableSalt = RecipeIngredient(quantity = 1.0, unit = "tsp", name = "salt")
+        assertEquals(
+            "6 g",
+            IngredientScaler.formatScaledIngredient(tableSalt, 4, 4, IngredientDisplayUnitMode.GRAM).measure
+        )
+
+        val kosherSalt = RecipeIngredient(quantity = 1.0, unit = "tsp", name = "kosher salt")
+        assertEquals(
+            "4 g",
+            IngredientScaler.formatScaledIngredient(kosherSalt, 4, 4, IngredientDisplayUnitMode.GRAM).measure
+        )
+    }
 }
+

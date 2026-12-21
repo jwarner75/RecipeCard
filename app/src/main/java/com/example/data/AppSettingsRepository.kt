@@ -40,11 +40,52 @@ enum class RecipeUnitPreference(
     }
 }
 
+enum class RecipeSortOrder(
+    val label: String,
+    val shortLabel: String
+) {
+    ASCENDING(
+        label = "Ascending (A–Z)",
+        shortLabel = "A–Z"
+    ),
+    DESCENDING(
+        label = "Descending (Z–A)",
+        shortLabel = "Z–A"
+    );
+
+    fun toggled(): RecipeSortOrder = when (this) {
+        ASCENDING -> DESCENDING
+        DESCENDING -> ASCENDING
+    }
+
+    companion object {
+        fun fromStored(value: String?): RecipeSortOrder =
+            entries.firstOrNull { it.name == value } ?: ASCENDING
+    }
+}
+
+enum class RecipeViewMode(
+    val label: String
+) {
+    LIST("List"),
+    DETAILED_LIST("Detailed list"),
+    SMALL_ICON("Small icons"),
+    MEDIUM_ICON("Medium icons"),
+    LARGE_ICON("Large icons");
+
+    companion object {
+        fun fromStored(value: String?): RecipeViewMode =
+            entries.firstOrNull { it.name == value } ?: DETAILED_LIST
+    }
+}
+
 data class AppSettings(
     val autoRotateEnabled: Boolean = true,
     val bakingTimerEnabled: Boolean = false,
     val unitConverterEnabled: Boolean = false,
-    val unitPreference: RecipeUnitPreference = RecipeUnitPreference.ORIGINAL
+    val unitPreference: RecipeUnitPreference = RecipeUnitPreference.ORIGINAL,
+    val sortOrder: RecipeSortOrder = RecipeSortOrder.ASCENDING,
+    val viewMode: RecipeViewMode = RecipeViewMode.DETAILED_LIST
 )
 
 class AppSettingsRepository(context: Context) {
@@ -65,7 +106,9 @@ class AppSettingsRepository(context: Context) {
                 autoRotateEnabled = autoRotate,
                 bakingTimerEnabled = prefs[KEY_BAKING_TIMER_ENABLED] ?: false,
                 unitConverterEnabled = prefs[KEY_UNIT_CONVERTER_ENABLED] ?: false,
-                unitPreference = RecipeUnitPreference.fromStored(prefs[KEY_UNIT_PREFERENCE])
+                unitPreference = RecipeUnitPreference.fromStored(prefs[KEY_UNIT_PREFERENCE]),
+                sortOrder = RecipeSortOrder.fromStored(prefs[KEY_SORT_ORDER]),
+                viewMode = RecipeViewMode.fromStored(prefs[KEY_VIEW_MODE])
             )
         }
 
@@ -93,11 +136,25 @@ class AppSettingsRepository(context: Context) {
         }
     }
 
+    suspend fun setSortOrder(order: RecipeSortOrder) {
+        dataStore.edit { prefs ->
+            prefs[KEY_SORT_ORDER] = order.name
+        }
+    }
+
+    suspend fun setViewMode(mode: RecipeViewMode) {
+        dataStore.edit { prefs ->
+            prefs[KEY_VIEW_MODE] = mode.name
+        }
+    }
+
     private companion object {
         val KEY_AUTO_ROTATE_ENABLED = booleanPreferencesKey("auto_rotate_enabled")
         val KEY_BAKING_TIMER_ENABLED = booleanPreferencesKey("baking_timer_enabled")
         val KEY_UNIT_CONVERTER_ENABLED = booleanPreferencesKey("unit_converter_enabled")
         val KEY_LEGACY_ORIENTATION_MODE = stringPreferencesKey("orientation_mode")
         val KEY_UNIT_PREFERENCE = stringPreferencesKey("unit_preference")
+        val KEY_SORT_ORDER = stringPreferencesKey("sort_order")
+        val KEY_VIEW_MODE = stringPreferencesKey("view_mode")
     }
 }

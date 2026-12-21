@@ -53,11 +53,17 @@ import com.example.util.BackupShareHelper
 import com.example.viewmodel.BackupUiState
 import java.io.File
 
+enum class BackupSheetMode {
+    BACKUP,
+    RESTORE
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DriveBackupSheet(
     recipeCount: Int,
     backupState: BackupUiState,
+    initialMode: BackupSheetMode = BackupSheetMode.BACKUP,
     onDismiss: () -> Unit,
     onPrepareShareFile: (onReady: (File) -> Unit) -> Unit,
     onBackupError: (String) -> Unit,
@@ -130,12 +136,16 @@ fun DriveBackupSheet(
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    text = "Backup & Restore",
+                    text = if (initialMode == BackupSheetMode.BACKUP) "Backup Recipes" else "Restore Recipes",
                     style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "Save your recipes to Google Drive, your device, or share a backup file anytime. No sign-in required.",
+                    text = if (initialMode == BackupSheetMode.BACKUP) {
+                        "Save your recipes to Google Drive, your device, or share a backup file anytime. No sign-in required."
+                    } else {
+                        "Restore recipes from Google Drive or a backup file on this device. No sign-in required."
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -192,42 +202,44 @@ fun DriveBackupSheet(
                 }
             }
 
-            // Duplicate Handling Toggle
-            Surface(
-                color = MaterialTheme.colorScheme.surface,
-                shape = MaterialTheme.shapes.medium,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+            // Duplicate Handling Toggle (Restore mode only)
+            if (initialMode == BackupSheetMode.RESTORE) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = MaterialTheme.shapes.medium,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(
+                    Row(
                         modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 12.dp)
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "Skip duplicate recipes on import",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "Skips cards that already match by title and source URL.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp)
+                        ) {
+                            Text(
+                                text = "Skip duplicate recipes on import",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Skips cards that already match by title and source URL.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = skipDuplicates,
+                            onCheckedChange = { skipDuplicates = it },
+                            enabled = !isLoading,
+                            modifier = Modifier.testTag("skip_duplicates_switch")
                         )
                     }
-                    Switch(
-                        checked = skipDuplicates,
-                        onCheckedChange = { skipDuplicates = it },
-                        enabled = !isLoading,
-                        modifier = Modifier.testTag("skip_duplicates_switch")
-                    )
                 }
             }
 
@@ -257,125 +269,122 @@ fun DriveBackupSheet(
                 }
             }
 
-            // Save / Export Actions
-            Text(
-                text = "Export Backup",
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            if (initialMode == BackupSheetMode.BACKUP) {
+                // Save / Export Actions
+                Text(
+                    text = "Export Backup",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
 
-            if (isDriveInstalled) {
-                Button(
-                    onClick = { launchSaveToGoogleDrive() },
-                    enabled = !isLoading && recipeCount > 0,
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .testTag("save_to_drive_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.AddToDrive,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        if (recipeCount == 0) "No Recipes to Export"
-                        else "Save to Google Drive"
-                    )
+                if (isDriveInstalled) {
+                    Button(
+                        onClick = { launchSaveToGoogleDrive() },
+                        enabled = !isLoading && recipeCount > 0,
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .testTag("save_to_drive_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AddToDrive,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            if (recipeCount == 0) "No Recipes to Export"
+                            else "Save to Google Drive"
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = { createDocumentLauncher.launch(RecipeBackupSerializer.BACKUP_FILE_NAME) },
+                        enabled = !isLoading && recipeCount > 0,
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("file_export_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SaveAlt,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Save to Drive / File")
+                    }
+                } else {
+                    Button(
+                        onClick = { createDocumentLauncher.launch(RecipeBackupSerializer.BACKUP_FILE_NAME) },
+                        enabled = !isLoading && recipeCount > 0,
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .testTag("file_export_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SaveAlt,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            if (recipeCount == 0) "No Recipes to Export"
+                            else "Save to Drive / File"
+                        )
+                    }
                 }
 
                 OutlinedButton(
-                    onClick = { createDocumentLauncher.launch(RecipeBackupSerializer.BACKUP_FILE_NAME) },
+                    onClick = { launchShareBackup() },
                     enabled = !isLoading && recipeCount > 0,
                     shape = MaterialTheme.shapes.medium,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
-                        .testTag("file_export_button")
+                        .testTag("share_backup_button")
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.SaveAlt,
+                        imageVector = Icons.Rounded.Share,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Save to Drive / File")
+                    Text("Share Backup")
                 }
             } else {
+                // Restore / Import Action
+                Text(
+                    text = "Restore Backup",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
                 Button(
-                    onClick = { createDocumentLauncher.launch(RecipeBackupSerializer.BACKUP_FILE_NAME) },
-                    enabled = !isLoading && recipeCount > 0,
+                    onClick = {
+                        openDocumentLauncher.launch(
+                            arrayOf(RecipeBackupSerializer.BACKUP_MIME_TYPE, "text/plain", "*/*")
+                        )
+                    },
+                    enabled = !isLoading,
                     shape = MaterialTheme.shapes.medium,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp)
-                        .testTag("file_export_button")
+                        .testTag("file_import_button")
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.SaveAlt,
+                        imageVector = Icons.Rounded.FileOpen,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        if (recipeCount == 0) "No Recipes to Export"
-                        else "Save to Drive / File"
-                    )
+                    Text("Restore from Drive / File")
                 }
-            }
-
-            OutlinedButton(
-                onClick = { launchShareBackup() },
-                enabled = !isLoading && recipeCount > 0,
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .testTag("share_backup_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Share,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Share Backup")
-            }
-
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant,
-                modifier = Modifier.padding(vertical = 2.dp)
-            )
-
-            // Restore / Import Action
-            Text(
-                text = "Restore Backup",
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            OutlinedButton(
-                onClick = {
-                    openDocumentLauncher.launch(
-                        arrayOf(RecipeBackupSerializer.BACKUP_MIME_TYPE, "text/plain", "*/*")
-                    )
-                },
-                enabled = !isLoading,
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .testTag("file_import_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.FileOpen,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Restore from Drive / File")
             }
 
             Text(

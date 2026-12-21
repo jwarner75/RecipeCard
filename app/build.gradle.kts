@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.recipecard.kvwzpm"
     minSdk = 24
     targetSdk = 37
-    versionCode = 6
-    versionName = "6.0"
+    versionCode = 10
+    versionName = "10.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

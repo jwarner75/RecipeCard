@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Close
@@ -65,6 +66,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.MonoMeasurementStyle
+import com.example.util.IngredientWeightLookup
 import com.example.util.MeasurementCategory
 import com.example.util.MeasurementUnit
 import com.example.util.UnitConverter
@@ -75,7 +77,8 @@ class UnitConverterOverlayState {
     var isExpanded by mutableStateOf(true)
     var amountInput by mutableStateOf("1")
     var fromUnit by mutableStateOf(MeasurementUnit.CUP)
-    var toUnit by mutableStateOf(MeasurementUnit.TABLESPOON)
+    var toUnit by mutableStateOf(MeasurementUnit.GRAM)
+    var selectedWeightProfileId by mutableStateOf(IngredientWeightLookup.DEFAULT_ID)
 }
 
 @Composable
@@ -94,8 +97,13 @@ fun UnitConverterOverlay(
     val parsedAmount = remember(converterState.amountInput) {
         UnitConverter.parseAmountInput(converterState.amountInput)?.takeIf { it >= 0.0 }
     }
-    val conversionResult = remember(parsedAmount, converterState.fromUnit, converterState.toUnit) {
-        parsedAmount?.let { UnitConverter.convert(it, converterState.fromUnit, converterState.toUnit) }
+    val selectedWeightProfile = remember(converterState.selectedWeightProfileId) {
+        IngredientWeightLookup.byId(converterState.selectedWeightProfileId)
+    }
+    val conversionResult = remember(parsedAmount, converterState.fromUnit, converterState.toUnit, selectedWeightProfile) {
+        parsedAmount?.let {
+            UnitConverter.convert(it, converterState.fromUnit, converterState.toUnit, selectedWeightProfile)
+        }
     }
 
     BoxWithConstraints(
@@ -262,6 +270,8 @@ fun UnitConverterOverlay(
                             onFromUnitChange = { converterState.fromUnit = it },
                             toUnit = converterState.toUnit,
                             onToUnitChange = { converterState.toUnit = it },
+                            selectedWeightProfileId = converterState.selectedWeightProfileId,
+                            onWeightProfileChange = { converterState.selectedWeightProfileId = it },
                             showEquivalents = false,
                             presetOptions = listOf("1/4", "1/3", "1/2", "1", "2"),
                             tagPrefix = "overlay_converter"
@@ -282,18 +292,25 @@ fun MeasurementUnitConverterBody(
     onFromUnitChange: (MeasurementUnit) -> Unit,
     toUnit: MeasurementUnit,
     onToUnitChange: (MeasurementUnit) -> Unit,
+    selectedWeightProfileId: String = IngredientWeightLookup.DEFAULT_ID,
+    onWeightProfileChange: (String) -> Unit = {},
     showEquivalents: Boolean = true,
     presetOptions: List<String> = listOf("1/4", "1/3", "1/2", "1", "2", "4"),
     tagPrefix: String = "converter"
 ) {
     var showFromMenu by remember { mutableStateOf(false) }
     var showToMenu by remember { mutableStateOf(false) }
+    var showIngredientMenu by remember { mutableStateOf(false) }
 
     val parsedAmount = remember(amountInput) {
         UnitConverter.parseAmountInput(amountInput)?.takeIf { it >= 0.0 }
     }
-    val conversionResult = remember(parsedAmount, fromUnit, toUnit) {
-        parsedAmount?.let { UnitConverter.convert(it, fromUnit, toUnit) }
+    val isCrossCategory = fromUnit.category != toUnit.category
+    val selectedProfile = remember(selectedWeightProfileId) {
+        IngredientWeightLookup.byId(selectedWeightProfileId)
+    }
+    val conversionResult = remember(parsedAmount, fromUnit, toUnit, selectedProfile) {
+        parsedAmount?.let { UnitConverter.convert(it, fromUnit, toUnit, selectedProfile) }
     }
     val sameCategoryEquivalents = remember(parsedAmount, fromUnit, showEquivalents) {
         if (showEquivalents) {
@@ -401,6 +418,59 @@ fun MeasurementUnitConverterBody(
             }
         }
 
+        if (isCrossCategory) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = "Ingredient (US Weight to Grams)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(
+                        onClick = { showIngredientMenu = true },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("${tagPrefix}_ingredient_weight_button")
+                    ) {
+                        Text(
+                            text = "${selectedProfile.label} (${IngredientWeightLookup.formatGrams(selectedProfile.gramsPerCup)} g/cup)",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(Icons.Rounded.ArrowDropDown, contentDescription = "Select ingredient weight")
+                    }
+                    DropdownMenu(
+                        expanded = showIngredientMenu,
+                        onDismissRequest = { showIngredientMenu = false },
+                        modifier = Modifier.heightIn(max = 320.dp)
+                    ) {
+                        IngredientWeightLookup.profiles.forEach { profile ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = "${profile.label} (${IngredientWeightLookup.formatGrams(profile.gramsPerCup)} g/cup)",
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontWeight = if (profile.id == selectedProfile.id) {
+                                                FontWeight.Bold
+                                            } else {
+                                                FontWeight.Normal
+                                            }
+                                        )
+                                    )
+                                },
+                                onClick = {
+                                    onWeightProfileChange(profile.id)
+                                    showIngredientMenu = false
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         if (conversionResult != null && parsedAmount != null) {
             Surface(
                 color = MaterialTheme.colorScheme.primaryContainer,
@@ -422,8 +492,13 @@ fun MeasurementUnitConverterBody(
                         color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                     if (conversionResult.isApproximateDensity) {
+                        val profileUsed = conversionResult.weightProfile ?: selectedProfile
                         Text(
-                            text = "Approx. culinary conversion (1 ml ≈ 1 g).",
+                            text = if (profileUsed.isDefault) {
+                                "Standard US liquid weight (1 ml ≈ 1 g, ${IngredientWeightLookup.formatGrams(profileUsed.gramsPerCup)} g/cup)."
+                            } else {
+                                "Standard US weight: ${profileUsed.label} (${IngredientWeightLookup.formatGrams(profileUsed.gramsPerCup)} g/cup)."
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
                         )

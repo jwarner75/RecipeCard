@@ -245,7 +245,7 @@ fun RecipeCardDetailScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.CameraAlt,
-                                    contentDescription = "Change or generate photo",
+                                    contentDescription = "Change photo",
                                     modifier = Modifier.size(13.dp),
                                     tint = MaterialTheme.colorScheme.primary
                                 )
@@ -263,16 +263,23 @@ fun RecipeCardDetailScreen(
                         modifier = Modifier.weight(0.58f),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            shape = MaterialTheme.shapes.extraSmall
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Text(
-                                text = recipe.category,
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
+                            recipe.categoryList.forEach { cat ->
+                                Surface(
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    shape = MaterialTheme.shapes.extraSmall
+                                ) {
+                                    Text(
+                                        text = cat,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
                         }
 
                         Text(
@@ -497,6 +504,13 @@ fun RecipeCardDetailScreen(
                                             modifier = Modifier.testTag("detail_unit_chip_${mode.name.lowercase()}")
                                         )
                                     }
+                                }
+                                if (activeUnitMode == IngredientDisplayUnitMode.GRAM) {
+                                    Text(
+                                        text = "Volume units converted using standard US weight-to-grams (matched by ingredient).",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
                             }
                         }

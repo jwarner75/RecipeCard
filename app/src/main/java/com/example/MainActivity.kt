@@ -34,13 +34,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.example.data.AiPhotoService
 import com.example.data.AppSettings
 import com.example.data.AppSettingsRepository
 import com.example.data.NetworkMonitor
 import com.example.data.NutritionEstimationService
 import com.example.data.RecipeRepository
 import com.example.data.RecipeUnitPreference
+import com.example.data.RecipeViewMode
 import com.example.data.local.RecipeDatabase
 import com.example.firebase.configureAppCheck
 import com.example.model.Recipe
@@ -56,7 +56,6 @@ import com.example.ui.screens.RecipeEditorScreen
 import com.example.ui.screens.RecipeLibraryScreen
 import com.example.ui.theme.RecipeCardTheme
 import com.example.util.SavedPhotoResult
-import com.example.viewmodel.AiPhotoUiState
 import com.example.viewmodel.RecipeBoxViewModel
 import com.example.viewmodel.RecipesUiState
 import kotlinx.coroutines.launch
@@ -100,6 +99,12 @@ class MainActivity : ComponentActivity() {
                     },
                     onSelectUnitPreference = { pref ->
                         appScope.launch { settingsRepository.setUnitPreference(pref) }
+                    },
+                    onToggleSortOrder = {
+                        appScope.launch { settingsRepository.setSortOrder(appSettings.sortOrder.toggled()) }
+                    },
+                    onSelectViewMode = { mode ->
+                        appScope.launch { settingsRepository.setViewMode(mode) }
                     }
                 )
             }
@@ -114,10 +119,7 @@ private sealed interface ActivePane {
 }
 
 private data class PhotoTarget(
-    val recipeId: String?,
-    val title: String,
-    val description: String,
-    val category: String
+    val recipeId: String?
 )
 
 @Composable
@@ -126,14 +128,18 @@ fun AppNavigation(
     onToggleAutoRotate: (Boolean) -> Unit,
     onToggleBakingTimer: (Boolean) -> Unit,
     onToggleUnitConverter: (Boolean) -> Unit,
-    onSelectUnitPreference: (RecipeUnitPreference) -> Unit
+    onSelectUnitPreference: (RecipeUnitPreference) -> Unit,
+    onToggleSortOrder: () -> Unit,
+    onSelectViewMode: (RecipeViewMode) -> Unit
 ) {
     RecipeBoxApp(
         appSettings = appSettings,
         onToggleAutoRotate = onToggleAutoRotate,
         onToggleBakingTimer = onToggleBakingTimer,
         onToggleUnitConverter = onToggleUnitConverter,
-        onSelectUnitPreference = onSelectUnitPreference
+        onSelectUnitPreference = onSelectUnitPreference,
+        onToggleSortOrder = onToggleSortOrder,
+        onSelectViewMode = onSelectViewMode
     )
 }
 
@@ -143,7 +149,9 @@ private fun RecipeBoxApp(
     onToggleAutoRotate: (Boolean) -> Unit,
     onToggleBakingTimer: (Boolean) -> Unit,
     onToggleUnitConverter: (Boolean) -> Unit,
-    onSelectUnitPreference: (RecipeUnitPreference) -> Unit
+    onSelectUnitPreference: (RecipeUnitPreference) -> Unit,
+    onToggleSortOrder: () -> Unit,
+    onSelectViewMode: (RecipeViewMode) -> Unit
 ) {
     val context = LocalContext.current
 
@@ -157,7 +165,6 @@ private fun RecipeBoxApp(
                 val networkMonitor = NetworkMonitor(app)
                 RecipeBoxViewModel(
                     repository = RecipeRepository(recipeDao),
-                    aiPhotoService = AiPhotoService(),
                     nutritionService = NutritionEstimationService(),
                     networkMonitor = networkMonitor
                 )
@@ -170,7 +177,6 @@ private fun RecipeBoxApp(
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val selectedCategory by viewModel.selectedCategory.collectAsStateWithLifecycle()
     val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
-    val aiPhotoState by viewModel.aiPhotoState.collectAsStateWithLifecycle()
     val statusBanner by viewModel.statusBanner.collectAsStateWithLifecycle()
     val backupState by viewModel.backupState.collectAsStateWithLifecycle()
     val calculatingNutritionRecipeIds by viewModel.calculatingNutritionRecipeIds.collectAsStateWithLifecycle()
@@ -179,6 +185,7 @@ private fun RecipeBoxApp(
     var activePane by remember { mutableStateOf<ActivePane>(ActivePane.Library) }
     var showSettingsSheet by remember { mutableStateOf(false) }
     var showBackupSheet by remember { mutableStateOf(false) }
+    var backupSheetMode by remember { mutableStateOf(com.example.ui.components.BackupSheetMode.BACKUP) }
     var photoTarget by remember { mutableStateOf<PhotoTarget?>(null) }
     var editorPhotoOverride by remember { mutableStateOf<SavedPhotoResult?>(null) }
     val defaultUnitPreference = appSettings.unitPreference
@@ -213,19 +220,8 @@ private fun RecipeBoxApp(
         }
     }
 
-    LaunchedEffect(aiPhotoState) {
-        if (aiPhotoState is AiPhotoUiState.Success) {
-            val saved = (aiPhotoState as AiPhotoUiState.Success).photo
-            if (activePane is ActivePane.Edit) {
-                editorPhotoOverride = saved
-            }
-            photoTarget = null
-            viewModel.resetAiPhotoState()
-        }
-    }
-
-    // System back button handling for secondary panes
-    BackHandler(enabled = activePane !is ActivePane.Library) {
+    // System back button handling for detail pane (editor handles its own BackHandler for unsaved warning)
+    BackHandler(enabled = activePane is ActivePane.Detail) {
         viewModel.resetEditorNutritionState()
         activePane = ActivePane.Library
         editorPhotoOverride = null
@@ -251,10 +247,14 @@ private fun RecipeBoxApp(
                         recipesState = filteredRecipesState,
                         searchQuery = searchQuery,
                         selectedCategory = selectedCategory,
+                        sortOrder = appSettings.sortOrder,
+                        viewMode = appSettings.viewMode,
                         selectedRecipeId = selectedId,
                         isOnline = isOnline,
                         onSearchQueryChange = viewModel::setSearchQuery,
                         onCategorySelected = viewModel::setSelectedCategory,
+                        onToggleSortOrder = onToggleSortOrder,
+                        onSelectViewMode = onSelectViewMode,
                         onRecipeClick = { recipe -> activePane = ActivePane.Detail(recipe.id) },
                         onToggleFavorite = viewModel::toggleFavorite,
                         onCreateRecipe = {
@@ -284,13 +284,9 @@ private fun RecipeBoxApp(
                                     editorNutritionState = editorNutritionState,
                                     onAutoCalculateNutrition = viewModel::calculateNutritionForEditor,
                                     onConsumeEditorNutrition = viewModel::resetEditorNutritionState,
-                                    onOpenPhotoSource = { title, desc, cat ->
-                                        viewModel.resetAiPhotoState()
+                                    onOpenPhotoSource = { _, _, _ ->
                                         photoTarget = PhotoTarget(
-                                            recipeId = pane.draft.id.takeIf { it.isNotBlank() },
-                                            title = title,
-                                            description = desc,
-                                            category = cat
+                                            recipeId = pane.draft.id.takeIf { it.isNotBlank() }
                                         )
                                     },
                                     onSave = { updated ->
@@ -328,13 +324,7 @@ private fun RecipeBoxApp(
                                         onToggleFavorite = { viewModel.toggleFavorite(recipe) },
                                         onSaveNotes = { notes -> viewModel.updateNotes(recipe.id, notes) },
                                         onChangePhoto = {
-                                            viewModel.resetAiPhotoState()
-                                            photoTarget = PhotoTarget(
-                                                recipeId = recipe.id,
-                                                title = recipe.title,
-                                                description = recipe.description,
-                                                category = recipe.category
-                                            )
+                                            photoTarget = PhotoTarget(recipeId = recipe.id)
                                         },
                                         onCalculateNutrition = { viewModel.recalculateNutritionForRecipe(recipe) },
                                         onOpenSettings = { showSettingsSheet = true },
@@ -371,13 +361,7 @@ private fun RecipeBoxApp(
                                         onToggleFavorite = { viewModel.toggleFavorite(firstRecipe) },
                                         onSaveNotes = { notes -> viewModel.updateNotes(firstRecipe.id, notes) },
                                         onChangePhoto = {
-                                            viewModel.resetAiPhotoState()
-                                            photoTarget = PhotoTarget(
-                                                recipeId = firstRecipe.id,
-                                                title = firstRecipe.title,
-                                                description = firstRecipe.description,
-                                                category = firstRecipe.category
-                                            )
+                                            photoTarget = PhotoTarget(recipeId = firstRecipe.id)
                                         },
                                         onCalculateNutrition = { viewModel.recalculateNutritionForRecipe(firstRecipe) },
                                         onOpenSettings = { showSettingsSheet = true },
@@ -403,9 +387,13 @@ private fun RecipeBoxApp(
                             recipesState = filteredRecipesState,
                             searchQuery = searchQuery,
                             selectedCategory = selectedCategory,
+                            sortOrder = appSettings.sortOrder,
+                            viewMode = appSettings.viewMode,
                             isOnline = isOnline,
                             onSearchQueryChange = viewModel::setSearchQuery,
                             onCategorySelected = viewModel::setSelectedCategory,
+                            onToggleSortOrder = onToggleSortOrder,
+                            onSelectViewMode = onSelectViewMode,
                             onRecipeClick = { recipe -> activePane = ActivePane.Detail(recipe.id) },
                             onToggleFavorite = viewModel::toggleFavorite,
                             onCreateRecipe = {
@@ -433,13 +421,7 @@ private fun RecipeBoxApp(
                                 onToggleFavorite = { viewModel.toggleFavorite(recipe) },
                                 onSaveNotes = { notes -> viewModel.updateNotes(recipe.id, notes) },
                                 onChangePhoto = {
-                                    viewModel.resetAiPhotoState()
-                                    photoTarget = PhotoTarget(
-                                        recipeId = recipe.id,
-                                        title = recipe.title,
-                                        description = recipe.description,
-                                        category = recipe.category
-                                    )
+                                    photoTarget = PhotoTarget(recipeId = recipe.id)
                                 },
                                 onCalculateNutrition = { viewModel.recalculateNutritionForRecipe(recipe) },
                                 onOpenSettings = { showSettingsSheet = true },
@@ -461,13 +443,9 @@ private fun RecipeBoxApp(
                             editorNutritionState = editorNutritionState,
                             onAutoCalculateNutrition = viewModel::calculateNutritionForEditor,
                             onConsumeEditorNutrition = viewModel::resetEditorNutritionState,
-                            onOpenPhotoSource = { title, desc, cat ->
-                                viewModel.resetAiPhotoState()
+                            onOpenPhotoSource = { _, _, _ ->
                                 photoTarget = PhotoTarget(
-                                    recipeId = pane.draft.id.takeIf { it.isNotBlank() },
-                                    title = title,
-                                    description = desc,
-                                    category = cat
+                                    recipeId = pane.draft.id.takeIf { it.isNotBlank() }
                                 )
                             },
                             onSave = { updated ->
@@ -516,8 +494,9 @@ private fun RecipeBoxApp(
             onToggleBakingTimer = onToggleBakingTimer,
             onToggleUnitConverter = onToggleUnitConverter,
             onSelectUnitPreference = onSelectUnitPreference,
-            onOpenBackup = {
+            onOpenBackup = { mode ->
                 viewModel.resetBackupState()
+                backupSheetMode = mode
                 showBackupSheet = true
             },
             onDismiss = { showSettingsSheet = false }
@@ -528,6 +507,7 @@ private fun RecipeBoxApp(
         DriveBackupSheet(
             recipeCount = allRecipes.size,
             backupState = backupState,
+            initialMode = backupSheetMode,
             onDismiss = {
                 showBackupSheet = false
                 viewModel.resetBackupState()
@@ -547,13 +527,8 @@ private fun RecipeBoxApp(
 
     photoTarget?.let { target ->
         PhotoSourceSheet(
-            title = target.title,
-            description = target.description,
-            category = target.category,
-            aiPhotoState = aiPhotoState,
             onDismiss = {
                 photoTarget = null
-                viewModel.resetAiPhotoState()
             },
             onPickFromDevice = { uri ->
                 viewModel.savePhotoFromUri(
@@ -570,19 +545,6 @@ private fun RecipeBoxApp(
                 viewModel.savePhotoFromCameraFile(
                     context = context,
                     file = file,
-                    recipeId = if (activePane is ActivePane.Edit) null else target.recipeId
-                ) { saved ->
-                    if (activePane is ActivePane.Edit) {
-                        editorPhotoOverride = saved
-                    }
-                }
-            },
-            onGenerateAiPhoto = { ctx, title, desc, cat ->
-                viewModel.generateAiDishPhoto(
-                    context = ctx,
-                    title = title,
-                    description = desc,
-                    category = cat,
                     recipeId = if (activePane is ActivePane.Edit) null else target.recipeId
                 ) { saved ->
                     if (activePane is ActivePane.Edit) {

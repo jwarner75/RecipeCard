@@ -5,7 +5,6 @@ import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.data.AiPhotoService
 import com.example.data.NetworkMonitor
 import com.example.data.NutritionEstimationService
 import com.example.data.NutritionFacts
@@ -37,13 +36,6 @@ sealed interface RecipesUiState {
     data class Error(val message: String) : RecipesUiState
 }
 
-sealed interface AiPhotoUiState {
-    data object Idle : AiPhotoUiState
-    data object Loading : AiPhotoUiState
-    data class Success(val photo: SavedPhotoResult) : AiPhotoUiState
-    data class Error(val message: String) : AiPhotoUiState
-}
-
 sealed interface BackupUiState {
     data object Idle : BackupUiState
     data class Loading(val message: String) : BackupUiState
@@ -60,7 +52,6 @@ sealed interface EditorNutritionUiState {
 
 class RecipeBoxViewModel(
     private val repository: RecipeRepository,
-    private val aiPhotoService: AiPhotoService,
     private val nutritionService: NutritionEstimationService,
     private val networkMonitor: NetworkMonitor
 ) : ViewModel() {
@@ -70,9 +61,6 @@ class RecipeBoxViewModel(
 
     private val _selectedCategory = MutableStateFlow("All")
     val selectedCategory: StateFlow<String> = _selectedCategory.asStateFlow()
-
-    private val _aiPhotoState = MutableStateFlow<AiPhotoUiState>(AiPhotoUiState.Idle)
-    val aiPhotoState: StateFlow<AiPhotoUiState> = _aiPhotoState.asStateFlow()
 
     private val _statusBanner = MutableStateFlow<String?>(null)
     val statusBanner: StateFlow<String?> = _statusBanner.asStateFlow()
@@ -120,7 +108,7 @@ class RecipeBoxViewModel(
                     val categoryMatches = when (category) {
                         "All" -> true
                         "Favorites" -> recipe.favorite
-                        else -> recipe.category.equals(category, ignoreCase = true)
+                        else -> com.example.model.RecipeCategories.matchesFilter(recipe.category, category)
                     }
                     val queryMatches = if (q.isBlank()) {
                         true
@@ -155,10 +143,6 @@ class RecipeBoxViewModel(
 
     fun clearStatusBanner() {
         _statusBanner.value = null
-    }
-
-    fun resetAiPhotoState() {
-        _aiPhotoState.value = AiPhotoUiState.Idle
     }
 
     fun saveRecipe(
@@ -416,41 +400,6 @@ class RecipeBoxViewModel(
                 }
             }
             onPhotoSaved(saved)
-        }
-    }
-
-    fun generateAiDishPhoto(
-        context: Context,
-        title: String,
-        description: String,
-        category: String,
-        recipeId: String? = null,
-        onPhotoSaved: (SavedPhotoResult) -> Unit = {}
-    ) {
-        viewModelScope.launch {
-            _aiPhotoState.value = AiPhotoUiState.Loading
-            val result = aiPhotoService.generateDishPhoto(title, description, category)
-            result.fold(
-                onSuccess = { bitmap ->
-                    val saved = PhotoStorageHelper.saveBitmap(context, bitmap)
-                    bitmap.recycle()
-                    if (!recipeId.isNullOrBlank()) {
-                        repository.updatePhoto(
-                            recipeId = recipeId,
-                            photoUrl = "",
-                            localPhotoPath = saved.localPath,
-                            thumbnailBase64 = saved.thumbnailBase64
-                        )
-                    }
-                    _aiPhotoState.value = AiPhotoUiState.Success(saved)
-                    onPhotoSaved(saved)
-                },
-                onFailure = { error ->
-                    _aiPhotoState.value = AiPhotoUiState.Error(
-                        error.localizedMessage ?: "AI image generation failed."
-                    )
-                }
-            )
         }
     }
 

@@ -1,6 +1,6 @@
 package com.example.ui.components
 
-import android.content.Context
+import android.content.ActivityNotFoundException
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -15,10 +15,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -30,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,24 +39,19 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.util.PhotoStorageHelper
-import com.example.viewmodel.AiPhotoUiState
 import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PhotoSourceSheet(
-    title: String,
-    description: String,
-    category: String,
-    aiPhotoState: AiPhotoUiState,
     onDismiss: () -> Unit,
     onPickFromDevice: (Uri) -> Unit,
-    onCaptureCamera: (File) -> Unit,
-    onGenerateAiPhoto: (Context, String, String, String) -> Unit
+    onCaptureCamera: (File) -> Unit
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var pendingCameraFile by remember { mutableStateOf<File?>(null) }
+    var pendingCameraPath by rememberSaveable { mutableStateOf<String?>(null) }
+    var photoError by remember { mutableStateOf<String?>(null) }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -71,10 +65,14 @@ fun PhotoSourceSheet(
     val cameraLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture()
     ) { success ->
-        val file = pendingCameraFile
-        if (success && file != null && file.exists()) {
+        val path = pendingCameraPath
+        pendingCameraPath = null
+        val file = path?.let { File(it) }
+        if (success && file != null && file.exists() && file.length() > 0L) {
             onCaptureCamera(file)
             onDismiss()
+        } else if (success) {
+            photoError = "Could not capture the photo. Please try again."
         }
     }
 
@@ -91,12 +89,12 @@ fun PhotoSourceSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "Dish Photo",
+                text = "Recipe Photo",
                 style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = "Add a photo from your device, snap one with your camera, or generate an editorial dish photo from your recipe description.",
+                text = "Take a photo with your camera or choose an existing photo from your phone gallery.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -104,94 +102,51 @@ fun PhotoSourceSheet(
             Spacer(modifier = Modifier.height(4.dp))
 
             PhotoActionRow(
-                icon = Icons.Rounded.PhotoLibrary,
-                label = stringResource(R.string.photo_choose_gallery),
-                subtitle = "Zero-permission Android Photo Picker",
-                enabled = aiPhotoState !is AiPhotoUiState.Loading,
-                testTag = "photo_gallery_button",
+                icon = Icons.Rounded.CameraAlt,
+                label = stringResource(R.string.photo_take_camera),
+                subtitle = "Snap a fresh photo straight from the kitchen",
+                testTag = "photo_camera_button",
                 onClick = {
-                    photoPickerLauncher.launch(
-                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                    )
+                    photoError = null
+                    try {
+                        val (uri, file) = PhotoStorageHelper.createCameraImageUri(context)
+                        pendingCameraPath = file.absolutePath
+                        cameraLauncher.launch(uri)
+                    } catch (_: ActivityNotFoundException) {
+                        pendingCameraPath = null
+                        photoError = "No camera app was found on this device."
+                    } catch (e: Exception) {
+                        pendingCameraPath = null
+                        photoError = e.localizedMessage ?: "Unable to open the camera."
+                    }
                 }
             )
 
             PhotoActionRow(
-                icon = Icons.Rounded.CameraAlt,
-                label = stringResource(R.string.photo_take_camera),
-                subtitle = "Snap a fresh photo straight from the kitchen",
-                enabled = aiPhotoState !is AiPhotoUiState.Loading,
-                testTag = "photo_camera_button",
+                icon = Icons.Rounded.PhotoLibrary,
+                label = stringResource(R.string.photo_choose_gallery),
+                subtitle = "Pick a photo using Android's gallery picker",
+                testTag = "photo_gallery_button",
                 onClick = {
-                    val (uri, file) = PhotoStorageHelper.createCameraImageUri(context)
-                    pendingCameraFile = file
-                    cameraLauncher.launch(uri)
+                    photoError = null
+                    try {
+                        photoPickerLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    } catch (e: Exception) {
+                        photoError = e.localizedMessage ?: "Unable to open the photo gallery."
+                    }
                 }
             )
 
-            Surface(
-                onClick = {
-                    if (aiPhotoState !is AiPhotoUiState.Loading) {
-                        onGenerateAiPhoto(context, title, description, category)
-                    }
-                },
-                enabled = aiPhotoState !is AiPhotoUiState.Loading,
-                shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("photo_ai_generate_button")
-            ) {
-                Row(
-                    modifier = Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    if (aiPhotoState is AiPhotoUiState.Loading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(24.dp),
-                            strokeWidth = 2.5.dp,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Rounded.AutoAwesome,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (aiPhotoState is AiPhotoUiState.Loading) {
-                                "Generating Dish Photo (30-60s)..."
-                            } else {
-                                stringResource(R.string.photo_generate_ai)
-                            },
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                        Text(
-                            text = if (title.isBlank() && description.isBlank()) {
-                                "Add a title or description for best results"
-                            } else {
-                                "Uses \"${title.ifBlank { description.take(40) }}\""
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-                        )
-                    }
-                }
-            }
-
-            if (aiPhotoState is AiPhotoUiState.Error) {
+            if (!photoError.isNullOrBlank()) {
                 Surface(
                     color = MaterialTheme.colorScheme.errorContainer,
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = aiPhotoState.message,
+                        text = photoError!!,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onErrorContainer,
                         modifier = Modifier.padding(12.dp)
@@ -209,13 +164,11 @@ private fun PhotoActionRow(
     icon: ImageVector,
     label: String,
     subtitle: String,
-    enabled: Boolean,
     testTag: String,
     onClick: () -> Unit
 ) {
     Surface(
         onClick = onClick,
-        enabled = enabled,
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceVariant,
         modifier = Modifier

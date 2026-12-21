@@ -6,9 +6,8 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,8 +19,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.ScreenRotation
@@ -29,13 +31,14 @@ import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -50,13 +53,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.data.AppSettings
 import com.example.data.RecipeUnitPreference
 import com.example.util.MeasurementUnit
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsSheet(
     settings: AppSettings,
@@ -65,14 +70,17 @@ fun SettingsSheet(
     onToggleBakingTimer: (Boolean) -> Unit,
     onToggleUnitConverter: (Boolean) -> Unit,
     onSelectUnitPreference: (RecipeUnitPreference) -> Unit,
-    onOpenBackup: () -> Unit,
+    onOpenBackup: (BackupSheetMode) -> Unit,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     var amountInput by remember { mutableStateOf("1") }
     var fromUnit by remember { mutableStateOf(MeasurementUnit.CUP) }
-    var toUnit by remember { mutableStateOf(MeasurementUnit.TABLESPOON) }
+    var toUnit by remember { mutableStateOf(MeasurementUnit.GRAM) }
+    var selectedWeightProfileId by remember { mutableStateOf(com.example.util.IngredientWeightLookup.DEFAULT_ID) }
+    var showBackupMenu by remember { mutableStateOf(false) }
+    var showUnitsMenu by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
 
     ModalBottomSheet(
@@ -241,29 +249,92 @@ fun SettingsSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
-                    Button(
-                        onClick = {
-                            onDismiss()
-                            onOpenBackup()
-                        },
-                        shape = MaterialTheme.shapes.medium,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("settings_backup_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.SaveAlt,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Backup & Restore Recipes")
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            onClick = { showBackupMenu = true },
+                            shape = MaterialTheme.shapes.medium,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("settings_backup_dropdown_button")
+                        ) {
+                            Text(
+                                text = "Choose Backup or Restore",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.ArrowDropDown,
+                                contentDescription = "Open Backup or Restore options"
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showBackupMenu,
+                            onDismissRequest = { showBackupMenu = false }
+                        ) {
+                            DropdownMenuItem(
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.SaveAlt,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                },
+                                text = {
+                                    Column {
+                                        Text(
+                                            text = "Backup",
+                                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium)
+                                        )
+                                        Text(
+                                            text = "Save to Google Drive, file, or share",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                },
+                                onClick = {
+                                    showBackupMenu = false
+                                    onDismiss()
+                                    onOpenBackup(BackupSheetMode.BACKUP)
+                                },
+                                modifier = Modifier.testTag("settings_backup_option")
+                            )
+                            DropdownMenuItem(
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.FileOpen,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                },
+                                text = {
+                                    Column {
+                                        Text(
+                                            text = "Restore",
+                                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium)
+                                        )
+                                        Text(
+                                            text = "Import recipes from Drive or file",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                },
+                                onClick = {
+                                    showBackupMenu = false
+                                    onDismiss()
+                                    onOpenBackup(BackupSheetMode.RESTORE)
+                                },
+                                modifier = Modifier.testTag("settings_restore_option")
+                            )
+                        }
                     }
                 }
             }
 
-            // 3. Default Recipe Measurement Units
+            // 4. Default Recipe Measurement Units
             Surface(
                 shape = MaterialTheme.shapes.large,
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
@@ -296,17 +367,70 @@ fun SettingsSheet(
                         }
                     }
 
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        RecipeUnitPreference.entries.forEach { pref ->
-                            FilterChip(
-                                selected = settings.unitPreference == pref,
-                                onClick = { onSelectUnitPreference(pref) },
-                                label = { Text(pref.label) },
-                                modifier = Modifier.testTag("default_unit_${pref.name.lowercase()}")
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            onClick = { showUnitsMenu = true },
+                            shape = MaterialTheme.shapes.medium,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("default_units_dropdown_button")
+                        ) {
+                            Text(
+                                text = settings.unitPreference.label,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
                             )
+                            Icon(
+                                imageVector = Icons.Rounded.ArrowDropDown,
+                                contentDescription = "Select default recipe units"
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showUnitsMenu,
+                            onDismissRequest = { showUnitsMenu = false }
+                        ) {
+                            RecipeUnitPreference.entries.forEach { pref ->
+                                val isSelected = settings.unitPreference == pref
+                                DropdownMenuItem(
+                                    text = {
+                                        Column {
+                                            Text(
+                                                text = when (pref) {
+                                                    RecipeUnitPreference.ORIGINAL -> "Original"
+                                                    RecipeUnitPreference.US_CUSTOMARY -> "US"
+                                                    RecipeUnitPreference.METRIC -> "Metric"
+                                                },
+                                                style = MaterialTheme.typography.bodyLarge.copy(
+                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                                                )
+                                            )
+                                            Text(
+                                                text = pref.subtitle,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    },
+                                    trailingIcon = if (isSelected) {
+                                        {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Check,
+                                                contentDescription = "Selected",
+                                                tint = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                    onClick = {
+                                        onSelectUnitPreference(pref)
+                                        showUnitsMenu = false
+                                    },
+                                    modifier = Modifier.testTag("default_unit_${pref.name.lowercase()}")
+                                )
+                            }
                         }
                     }
                 }
@@ -388,6 +512,8 @@ fun SettingsSheet(
                                 onFromUnitChange = { fromUnit = it },
                                 toUnit = toUnit,
                                 onToUnitChange = { toUnit = it },
+                                selectedWeightProfileId = selectedWeightProfileId,
+                                onWeightProfileChange = { selectedWeightProfileId = it },
                                 showEquivalents = true,
                                 tagPrefix = "converter"
                             )
@@ -396,7 +522,10 @@ fun SettingsSheet(
                 }
             }
 
-            // 5. About
+            // 5. Baker's Percentages (Collapsible Dropdown Calculator)
+            BakersPercentagesSection()
+
+            // 6. About
             Surface(
                 shape = MaterialTheme.shapes.large,
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),

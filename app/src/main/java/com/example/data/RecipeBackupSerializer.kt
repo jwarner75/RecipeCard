@@ -138,9 +138,7 @@ object RecipeBackupSerializer {
         }
 
         val rawCategory = obj.optString("category", "Dinner")
-        val category = RecipeCategories.editableCategories.firstOrNull {
-            it.equals(rawCategory, ignoreCase = true)
-        } ?: rawCategory.trim().ifBlank { "Other" }.take(40)
+        val category = RecipeCategories.formatList(listOf(rawCategory))
 
         return Recipe(
             title = obj.optString("title").trim().ifBlank { "Untitled Recipe" }.take(120),

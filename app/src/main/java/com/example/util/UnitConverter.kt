@@ -43,7 +43,8 @@ enum class IngredientDisplayUnitMode(val shortLabel: String) {
     TABLESPOON("tbsp"),
     CUP("cup"),
     MILLILITER("ml"),
-    FLUID_OUNCE("fl oz");
+    FLUID_OUNCE("fl oz"),
+    GRAM("grams");
 
     companion object {
         fun fromPreference(preference: RecipeUnitPreference): IngredientDisplayUnitMode =
@@ -59,7 +60,8 @@ data class UnitConversionResult(
     val value: Double,
     val formattedValue: String,
     val targetUnit: MeasurementUnit,
-    val isApproximateDensity: Boolean
+    val isApproximateDensity: Boolean,
+    val weightProfile: IngredientWeightProfile? = null
 )
 
 data class ConvertedQuantityAndUnit(
@@ -151,17 +153,32 @@ object UnitConverter {
     fun convert(
         amount: Double,
         from: MeasurementUnit,
-        to: MeasurementUnit
+        to: MeasurementUnit,
+        weightProfile: IngredientWeightProfile? = null
     ): UnitConversionResult {
-        val baseValue = amount * from.toBaseFactor
         val isCrossCategory = from.category != to.category
-        // Culinary water-density bridge: 1 ml ≈ 1 g
-        val converted = baseValue / to.toBaseFactor
+        val appliedProfile = if (isCrossCategory) {
+            weightProfile ?: IngredientWeightLookup.defaultProfile
+        } else {
+            null
+        }
+        val converted = if (!isCrossCategory) {
+            (amount * from.toBaseFactor) / to.toBaseFactor
+        } else if (from.category == MeasurementCategory.VOLUME) {
+            val ml = amount * from.toBaseFactor
+            val grams = ml * appliedProfile!!.gramsPerMl
+            grams / to.toBaseFactor
+        } else {
+            val grams = amount * from.toBaseFactor
+            val ml = grams / appliedProfile!!.gramsPerMl
+            ml / to.toBaseFactor
+        }
         return UnitConversionResult(
             value = converted,
             formattedValue = formatConvertedNumber(converted),
             targetUnit = to,
-            isApproximateDensity = isCrossCategory
+            isApproximateDensity = isCrossCategory,
+            weightProfile = appliedProfile
         )
     }
 
@@ -177,7 +194,8 @@ object UnitConverter {
     fun convertIngredientMeasurement(
         quantity: Double,
         rawUnit: String,
-        targetMode: IngredientDisplayUnitMode
+        targetMode: IngredientDisplayUnitMode,
+        ingredientName: String = ""
     ): ConvertedQuantityAndUnit {
         if (targetMode == IngredientDisplayUnitMode.ORIGINAL || quantity <= 0.0) {
             return ConvertedQuantityAndUnit(quantity, rawUnit.trim())
@@ -246,9 +264,15 @@ object UnitConverter {
                 }
                 MeasurementUnit.FLUID_OUNCE
             }
+            IngredientDisplayUnitMode.GRAM -> MeasurementUnit.GRAM
         }
 
-        val converted = convert(quantity, parsedUnit, targetUnit).value
+        val profile = if (parsedUnit.category != targetUnit.category) {
+            IngredientWeightLookup.findMatch(ingredientName) ?: IngredientWeightLookup.defaultProfile
+        } else {
+            null
+        }
+        val converted = convert(quantity, parsedUnit, targetUnit, weightProfile = profile).value
         return ConvertedQuantityAndUnit(
             quantity = converted,
             unit = targetUnit.symbol

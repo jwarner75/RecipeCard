@@ -33,32 +33,72 @@ data class Recipe(
     val favorite: Boolean = false,
     val createdAtEpochMs: Long = 0L,
     val updatedAtEpochMs: Long = 0L
-)
+) {
+    val categoryList: List<String>
+        get() = RecipeCategories.parseList(category).ifEmpty { listOf("Other") }
+}
 
 object RecipeCategories {
-    val filterOptions = listOf(
-        "All",
-        "Favorites",
-        "Breakfast",
-        "Lunch",
-        "Dinner",
-        "Dessert",
-        "Snacks",
-        "Drinks",
-        "Vegan",
-        "Quick & Easy",
-        "Other"
-    )
+    const val SEPARATOR = ", "
+    const val MAX_STORED_LENGTH = 500
 
     val editableCategories = listOf(
         "Breakfast",
         "Lunch",
         "Dinner",
+        "Appetizers",
+        "Side Dishes",
+        "Soups & Stews",
+        "Salads",
+        "Baked Goods",
         "Dessert",
         "Snacks",
+        "Sauces",
+        "Seasoning",
         "Drinks",
+        "Keto",
         "Vegan",
+        "Vegetarian",
+        "Gluten-Free",
+        "Slow Cooker",
+        "Grill & BBQ",
         "Quick & Easy",
         "Other"
     )
+
+    val filterOptions = listOf("All", "Favorites") + editableCategories
+
+    fun parseList(raw: String): List<String> {
+        val parts = raw.split(",")
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+        if (parts.isEmpty()) return emptyList()
+        val seen = LinkedHashSet<String>()
+        val seenLower = HashSet<String>()
+        parts.forEach { part ->
+            val canonical = editableCategories.firstOrNull {
+                it.equals(part, ignoreCase = true)
+            } ?: part.take(40)
+            if (seenLower.add(canonical.lowercase())) {
+                seen.add(canonical)
+            }
+        }
+        return seen.toList()
+    }
+
+    fun formatList(categories: Collection<String>): String {
+        val normalized = categories
+            .flatMap { parseList(it) }
+            .distinctBy { it.lowercase() }
+        return if (normalized.isEmpty()) {
+            "Other"
+        } else {
+            normalized.joinToString(SEPARATOR).take(MAX_STORED_LENGTH)
+        }
+    }
+
+    fun matchesFilter(rawCategories: String, filterCategory: String): Boolean {
+        if (filterCategory == "All") return true
+        return parseList(rawCategories).any { it.equals(filterCategory, ignoreCase = true) }
+    }
 }
