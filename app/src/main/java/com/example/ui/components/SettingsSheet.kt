@@ -20,14 +20,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.ScreenRotation
-import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.AlertDialog
@@ -58,7 +56,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.data.AppSettings
-import com.example.data.RecipeUnitPreference
 import com.example.util.MeasurementUnit
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -69,7 +66,6 @@ fun SettingsSheet(
     onToggleAutoRotate: (Boolean) -> Unit,
     onToggleBakingTimer: (Boolean) -> Unit,
     onToggleUnitConverter: (Boolean) -> Unit,
-    onSelectUnitPreference: (RecipeUnitPreference) -> Unit,
     onOpenBackup: (BackupSheetMode) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -80,7 +76,6 @@ fun SettingsSheet(
     var toUnit by remember { mutableStateOf(MeasurementUnit.GRAM) }
     var selectedWeightProfileId by remember { mutableStateOf(com.example.util.IngredientWeightLookup.DEFAULT_ID) }
     var showBackupMenu by remember { mutableStateOf(false) }
-    var showUnitsMenu by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
 
     ModalBottomSheet(
@@ -329,108 +324,6 @@ fun SettingsSheet(
                                 },
                                 modifier = Modifier.testTag("settings_restore_option")
                             )
-                        }
-                    }
-                }
-            }
-
-            // 4. Default Recipe Measurement Units
-            Surface(
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Straighten,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        Column {
-                            Text(
-                                text = "Default Recipe Units",
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            Text(
-                                text = settings.unitPreference.subtitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        OutlinedButton(
-                            onClick = { showUnitsMenu = true },
-                            shape = MaterialTheme.shapes.medium,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("default_units_dropdown_button")
-                        ) {
-                            Text(
-                                text = settings.unitPreference.label,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Icon(
-                                imageVector = Icons.Rounded.ArrowDropDown,
-                                contentDescription = "Select default recipe units"
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = showUnitsMenu,
-                            onDismissRequest = { showUnitsMenu = false }
-                        ) {
-                            RecipeUnitPreference.entries.forEach { pref ->
-                                val isSelected = settings.unitPreference == pref
-                                DropdownMenuItem(
-                                    text = {
-                                        Column {
-                                            Text(
-                                                text = when (pref) {
-                                                    RecipeUnitPreference.ORIGINAL -> "Original"
-                                                    RecipeUnitPreference.US_CUSTOMARY -> "US"
-                                                    RecipeUnitPreference.METRIC -> "Metric"
-                                                },
-                                                style = MaterialTheme.typography.bodyLarge.copy(
-                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
-                                                )
-                                            )
-                                            Text(
-                                                text = pref.subtitle,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    },
-                                    trailingIcon = if (isSelected) {
-                                        {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Check,
-                                                contentDescription = "Selected",
-                                                tint = MaterialTheme.colorScheme.primary
-                                            )
-                                        }
-                                    } else {
-                                        null
-                                    },
-                                    onClick = {
-                                        onSelectUnitPreference(pref)
-                                        showUnitsMenu = false
-                                    },
-                                    modifier = Modifier.testTag("default_unit_${pref.name.lowercase()}")
-                                )
-                            }
                         }
                     }
                 }

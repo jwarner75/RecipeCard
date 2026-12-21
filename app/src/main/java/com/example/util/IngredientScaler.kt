@@ -73,16 +73,25 @@ object IngredientScaler {
         } else {
             rawConverted
         }
-        val qtyText = if (displayUnitMode == IngredientDisplayUnitMode.GRAM && converted.unit == "g") {
-            IngredientWeightLookup.formatGrams(converted.quantity)
-        } else if (displayUnitMode == IngredientDisplayUnitMode.MILLILITER && converted.quantity >= 10.0) {
-            UnitConverter.formatConvertedNumber(converted.quantity)
-        } else if (displayUnitMode == IngredientDisplayUnitMode.METRIC && (converted.unit == "ml" || converted.unit == "g") && converted.quantity >= 10.0) {
-            UnitConverter.formatConvertedNumber(converted.quantity)
+        val rawConvertedWithPlural = if (
+            displayUnitMode == IngredientDisplayUnitMode.US_CUSTOMARY &&
+            converted.unit == "cup" &&
+            converted.quantity > 1.04
+        ) {
+            converted.copy(unit = "cups")
         } else {
-            formatQuantity(converted.quantity)
+            converted
         }
-        val measure = listOf(qtyText, converted.unit)
+        val qtyText = if (displayUnitMode == IngredientDisplayUnitMode.GRAM && rawConvertedWithPlural.unit == "g") {
+            IngredientWeightLookup.formatGrams(rawConvertedWithPlural.quantity)
+        } else if (displayUnitMode == IngredientDisplayUnitMode.MILLILITER && rawConvertedWithPlural.quantity >= 10.0) {
+            UnitConverter.formatConvertedNumber(rawConvertedWithPlural.quantity)
+        } else if (displayUnitMode == IngredientDisplayUnitMode.METRIC && (rawConvertedWithPlural.unit == "ml" || rawConvertedWithPlural.unit == "g") && rawConvertedWithPlural.quantity >= 10.0) {
+            UnitConverter.formatConvertedNumber(rawConvertedWithPlural.quantity)
+        } else {
+            formatQuantity(rawConvertedWithPlural.quantity)
+        }
+        val measure = listOf(qtyText, rawConvertedWithPlural.unit)
             .filter { it.isNotBlank() }
             .joinToString(" ")
         return FormattedIngredient(

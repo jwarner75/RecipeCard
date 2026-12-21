@@ -1,6 +1,5 @@
 package com.example.util
 
-import com.example.data.RecipeUnitPreference
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -44,16 +43,7 @@ enum class IngredientDisplayUnitMode(val shortLabel: String) {
     CUP("cup"),
     MILLILITER("ml"),
     FLUID_OUNCE("fl oz"),
-    GRAM("grams");
-
-    companion object {
-        fun fromPreference(preference: RecipeUnitPreference): IngredientDisplayUnitMode =
-            when (preference) {
-                RecipeUnitPreference.ORIGINAL -> ORIGINAL
-                RecipeUnitPreference.US_CUSTOMARY -> US_CUSTOMARY
-                RecipeUnitPreference.METRIC -> METRIC
-            }
-    }
+    GRAM("grams")
 }
 
 data class UnitConversionResult(

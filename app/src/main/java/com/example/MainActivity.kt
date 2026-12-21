@@ -39,7 +39,6 @@ import com.example.data.AppSettingsRepository
 import com.example.data.NetworkMonitor
 import com.example.data.NutritionEstimationService
 import com.example.data.RecipeRepository
-import com.example.data.RecipeUnitPreference
 import com.example.data.RecipeViewMode
 import com.example.data.local.RecipeDatabase
 import com.example.firebase.configureAppCheck
@@ -97,9 +96,6 @@ class MainActivity : ComponentActivity() {
                     onToggleUnitConverter = { enabled ->
                         appScope.launch { settingsRepository.setUnitConverterEnabled(enabled) }
                     },
-                    onSelectUnitPreference = { pref ->
-                        appScope.launch { settingsRepository.setUnitPreference(pref) }
-                    },
                     onToggleSortOrder = {
                         appScope.launch { settingsRepository.setSortOrder(appSettings.sortOrder.toggled()) }
                     },
@@ -128,7 +124,6 @@ fun AppNavigation(
     onToggleAutoRotate: (Boolean) -> Unit,
     onToggleBakingTimer: (Boolean) -> Unit,
     onToggleUnitConverter: (Boolean) -> Unit,
-    onSelectUnitPreference: (RecipeUnitPreference) -> Unit,
     onToggleSortOrder: () -> Unit,
     onSelectViewMode: (RecipeViewMode) -> Unit
 ) {
@@ -137,7 +132,6 @@ fun AppNavigation(
         onToggleAutoRotate = onToggleAutoRotate,
         onToggleBakingTimer = onToggleBakingTimer,
         onToggleUnitConverter = onToggleUnitConverter,
-        onSelectUnitPreference = onSelectUnitPreference,
         onToggleSortOrder = onToggleSortOrder,
         onSelectViewMode = onSelectViewMode
     )
@@ -149,7 +143,6 @@ private fun RecipeBoxApp(
     onToggleAutoRotate: (Boolean) -> Unit,
     onToggleBakingTimer: (Boolean) -> Unit,
     onToggleUnitConverter: (Boolean) -> Unit,
-    onSelectUnitPreference: (RecipeUnitPreference) -> Unit,
     onToggleSortOrder: () -> Unit,
     onSelectViewMode: (RecipeViewMode) -> Unit
 ) {
@@ -188,7 +181,6 @@ private fun RecipeBoxApp(
     var backupSheetMode by remember { mutableStateOf(com.example.ui.components.BackupSheetMode.BACKUP) }
     var photoTarget by remember { mutableStateOf<PhotoTarget?>(null) }
     var editorPhotoOverride by remember { mutableStateOf<SavedPhotoResult?>(null) }
-    val defaultUnitPreference = appSettings.unitPreference
     val bakingTimerState = rememberBakingTimerState()
     val unitConverterState = rememberUnitConverterOverlayState()
 
@@ -314,7 +306,6 @@ private fun RecipeBoxApp(
                                         recipe = recipe,
                                         showBackButton = false,
                                         isCalculatingNutrition = recipe.id in calculatingNutritionRecipeIds,
-                                        defaultUnitPreference = defaultUnitPreference,
                                         onBack = { activePane = ActivePane.Library },
                                         onEdit = {
                                             viewModel.resetEditorNutritionState()
@@ -351,7 +342,6 @@ private fun RecipeBoxApp(
                                         recipe = firstRecipe,
                                         showBackButton = false,
                                         isCalculatingNutrition = firstRecipe.id in calculatingNutritionRecipeIds,
-                                        defaultUnitPreference = defaultUnitPreference,
                                         onBack = {},
                                         onEdit = {
                                             viewModel.resetEditorNutritionState()
@@ -411,7 +401,6 @@ private fun RecipeBoxApp(
                                 recipe = recipe,
                                 showBackButton = true,
                                 isCalculatingNutrition = recipe.id in calculatingNutritionRecipeIds,
-                                defaultUnitPreference = defaultUnitPreference,
                                 onBack = { activePane = ActivePane.Library },
                                 onEdit = {
                                     viewModel.resetEditorNutritionState()
@@ -493,7 +482,6 @@ private fun RecipeBoxApp(
             onToggleAutoRotate = onToggleAutoRotate,
             onToggleBakingTimer = onToggleBakingTimer,
             onToggleUnitConverter = onToggleUnitConverter,
-            onSelectUnitPreference = onSelectUnitPreference,
             onOpenBackup = { mode ->
                 viewModel.resetBackupState()
                 backupSheetMode = mode

@@ -79,7 +79,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.data.RecipeUnitPreference
 import com.example.model.Recipe
 import com.example.ui.components.RecipePhotoView
 import com.example.ui.theme.MonoMeasurementStyle
@@ -93,7 +92,6 @@ fun RecipeCardDetailScreen(
     recipe: Recipe,
     showBackButton: Boolean,
     isCalculatingNutrition: Boolean = false,
-    defaultUnitPreference: RecipeUnitPreference = RecipeUnitPreference.ORIGINAL,
     onBack: () -> Unit,
     onEdit: () -> Unit,
     onToggleFavorite: () -> Unit,
@@ -107,8 +105,8 @@ fun RecipeCardDetailScreen(
     var targetServings by remember(recipe.id, recipe.servings) {
         mutableIntStateOf(recipe.servings.coerceAtLeast(1))
     }
-    var activeUnitMode by remember(recipe.id, defaultUnitPreference) {
-        mutableStateOf(IngredientDisplayUnitMode.fromPreference(defaultUnitPreference))
+    var activeUnitMode by remember(recipe.id) {
+        mutableStateOf(IngredientDisplayUnitMode.US_CUSTOMARY)
     }
     var isScaleExpanded by remember(recipe.id) { mutableStateOf(false) }
     var showServingsDialog by remember { mutableStateOf(false) }
