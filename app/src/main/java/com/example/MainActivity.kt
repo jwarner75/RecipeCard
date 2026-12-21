@@ -101,6 +101,12 @@ class MainActivity : ComponentActivity() {
                     },
                     onSelectViewMode = { mode ->
                         appScope.launch { settingsRepository.setViewMode(mode) }
+                    },
+                    onSaveTimer = { timer ->
+                        appScope.launch { settingsRepository.addSavedTimer(timer) }
+                    },
+                    onDeleteSavedTimer = { id ->
+                        appScope.launch { settingsRepository.deleteSavedTimer(id) }
                     }
                 )
             }
@@ -125,7 +131,9 @@ fun AppNavigation(
     onToggleBakingTimer: (Boolean) -> Unit,
     onToggleUnitConverter: (Boolean) -> Unit,
     onToggleSortOrder: () -> Unit,
-    onSelectViewMode: (RecipeViewMode) -> Unit
+    onSelectViewMode: (RecipeViewMode) -> Unit,
+    onSaveTimer: (com.example.data.SavedBakingTimer) -> Unit,
+    onDeleteSavedTimer: (String) -> Unit
 ) {
     RecipeBoxApp(
         appSettings = appSettings,
@@ -133,7 +141,9 @@ fun AppNavigation(
         onToggleBakingTimer = onToggleBakingTimer,
         onToggleUnitConverter = onToggleUnitConverter,
         onToggleSortOrder = onToggleSortOrder,
-        onSelectViewMode = onSelectViewMode
+        onSelectViewMode = onSelectViewMode,
+        onSaveTimer = onSaveTimer,
+        onDeleteSavedTimer = onDeleteSavedTimer
     )
 }
 
@@ -144,7 +154,9 @@ private fun RecipeBoxApp(
     onToggleBakingTimer: (Boolean) -> Unit,
     onToggleUnitConverter: (Boolean) -> Unit,
     onToggleSortOrder: () -> Unit,
-    onSelectViewMode: (RecipeViewMode) -> Unit
+    onSelectViewMode: (RecipeViewMode) -> Unit,
+    onSaveTimer: (com.example.data.SavedBakingTimer) -> Unit,
+    onDeleteSavedTimer: (String) -> Unit
 ) {
     val context = LocalContext.current
 
@@ -470,6 +482,9 @@ private fun RecipeBoxApp(
         if (appSettings.bakingTimerEnabled) {
             BakingTimerOverlay(
                 timerState = bakingTimerState,
+                savedTimers = appSettings.savedTimers,
+                onSaveTimer = onSaveTimer,
+                onDeleteSavedTimer = onDeleteSavedTimer,
                 onClose = { onToggleBakingTimer(false) }
             )
         }

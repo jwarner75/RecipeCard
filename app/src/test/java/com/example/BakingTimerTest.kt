@@ -43,4 +43,29 @@ class BakingTimerTest {
         assertEquals(BakingTimerFormatter.DEFAULT_DURATION_SECONDS, state.remainingSeconds)
         assertTrue(state.totalSeconds > 0)
     }
+
+    @Test
+    fun programsHoursMinutesSecondsAndSavedLabels() {
+        assertEquals(5400, BakingTimerFormatter.hmsToSeconds(1, 30, 0))
+        assertEquals(Triple(1, 30, 0), BakingTimerFormatter.secondsToHms(5400))
+        assertEquals("1:30:00", BakingTimerFormatter.formatDuration(5400))
+
+        val state = BakingTimerState()
+        state.setDurationHms(hours = 1, minutes = 30, seconds = 0, label = "First Rise (Bread)")
+        assertEquals(5400, state.totalSeconds)
+        assertEquals(5400, state.remainingSeconds)
+        assertEquals("First Rise (Bread)", state.activeLabel)
+        assertFalse(state.isRunning)
+
+        state.setDurationHms(hours = 0, minutes = 30, seconds = 0, label = "Second Rise (Bread)")
+        assertEquals(1800, state.totalSeconds)
+        assertEquals("30:00", BakingTimerFormatter.formatDuration(state.remainingSeconds))
+        assertEquals("Second Rise (Bread)", state.activeLabel)
+
+        // Setting a custom unlabelled time clears the previous saved label
+        state.setDurationSeconds(900)
+        assertEquals(null, state.activeLabel)
+        assertEquals(900, state.remainingSeconds)
+    }
 }
+

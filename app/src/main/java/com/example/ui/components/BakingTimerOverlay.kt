@@ -2,7 +2,6 @@ package com.example.ui.components
 
 import android.media.Ringtone
 import android.media.RingtoneManager
-import android.os.SystemClock
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
@@ -18,15 +17,15 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -35,8 +34,12 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -44,23 +47,24 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -75,144 +79,62 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.SavedBakingTimer
 import com.example.ui.theme.MonoMeasurementStyle
 import kotlinx.coroutines.delay
+import java.util.UUID
 import kotlin.math.roundToInt
 
-object BakingTimerFormatter {
-    const val DEFAULT_DURATION_SECONDS = 15 * 60
-    const val MAX_DURATION_SECONDS = 12 * 60 * 60
-
-    fun formatDuration(totalSeconds: Int): String {
-        val clamped = totalSeconds.coerceAtLeast(0)
-        val hours = clamped / 3600
-        val minutes = (clamped % 3600) / 60
-        val seconds = clamped % 60
-        return if (hours > 0) {
-            String.format("%d:%02d:%02d", hours, minutes, seconds)
-        } else {
-            String.format("%02d:%02d", minutes, seconds)
-        }
-    }
-
-    fun clampDuration(seconds: Int): Int = seconds.coerceIn(0, MAX_DURATION_SECONDS)
-}
-
-@Stable
-class BakingTimerState(
-    initialSeconds: Int = BakingTimerFormatter.DEFAULT_DURATION_SECONDS
-) {
-    var totalSeconds by mutableIntStateOf(initialSeconds)
-        private set
-    var remainingSeconds by mutableIntStateOf(initialSeconds)
-        private set
-    var isRunning by mutableStateOf(false)
-        private set
-    var isFinished by mutableStateOf(false)
-        private set
-    var isExpanded by mutableStateOf(true)
-    var endElapsedRealtimeMs by mutableLongStateOf(0L)
-        private set
-
-    val progress: Float
-        get() = if (totalSeconds > 0) {
-            (remainingSeconds.toFloat() / totalSeconds.toFloat()).coerceIn(0f, 1f)
-        } else {
-            0f
-        }
-
-    fun setPresetMinutes(minutes: Int) {
-        val secs = BakingTimerFormatter.clampDuration(minutes * 60)
-        isRunning = false
-        isFinished = false
-        totalSeconds = secs
-        remainingSeconds = secs
-        endElapsedRealtimeMs = 0L
-    }
-
-    fun adjustSeconds(deltaSeconds: Int) {
-        if (isFinished) {
-            isFinished = false
-            remainingSeconds = 0
-            totalSeconds = 0
-        }
-        val newRemaining = BakingTimerFormatter.clampDuration(remainingSeconds + deltaSeconds)
-        if (isRunning) {
-            remainingSeconds = newRemaining
-            totalSeconds = maxOf(totalSeconds, newRemaining)
-            endElapsedRealtimeMs = SystemClock.elapsedRealtime() + newRemaining * 1000L
-            if (newRemaining == 0) {
-                isRunning = false
-                isFinished = true
-            }
-        } else {
-            remainingSeconds = newRemaining
-            totalSeconds = newRemaining
-        }
-    }
-
-    fun startOrPause() {
-        if (isFinished) {
-            reset()
-            return
-        }
-        if (isRunning) {
-            syncRemainingFromClock()
-            isRunning = false
-            endElapsedRealtimeMs = 0L
-        } else if (remainingSeconds > 0) {
-            isRunning = true
-            isFinished = false
-            endElapsedRealtimeMs = SystemClock.elapsedRealtime() + remainingSeconds * 1000L
-        }
-    }
-
-    fun reset() {
-        isRunning = false
-        isFinished = false
-        remainingSeconds = totalSeconds.takeIf { it > 0 } ?: BakingTimerFormatter.DEFAULT_DURATION_SECONDS
-        if (totalSeconds <= 0) totalSeconds = remainingSeconds
-        endElapsedRealtimeMs = 0L
-    }
-
-    fun dismissAlarm() {
-        isFinished = false
-        isRunning = false
-        remainingSeconds = totalSeconds.takeIf { it > 0 } ?: BakingTimerFormatter.DEFAULT_DURATION_SECONDS
-        endElapsedRealtimeMs = 0L
-    }
-
-    fun syncRemainingFromClock(nowElapsedMs: Long = SystemClock.elapsedRealtime()) {
-        if (!isRunning) return
-        val remainingMs = (endElapsedRealtimeMs - nowElapsedMs).coerceAtLeast(0L)
-        val secs = ((remainingMs + 999L) / 1000L).toInt()
-        remainingSeconds = secs
-        if (remainingMs <= 0L) {
-            isRunning = false
-            isFinished = true
-            isExpanded = true
-            endElapsedRealtimeMs = 0L
-        }
-    }
-}
-
-@Composable
-fun rememberBakingTimerState(): BakingTimerState = remember { BakingTimerState() }
-
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BakingTimerOverlay(
     timerState: BakingTimerState,
+    savedTimers: List<SavedBakingTimer> = emptyList(),
+    onSaveTimer: (SavedBakingTimer) -> Unit = {},
+    onDeleteSavedTimer: (String) -> Unit = {},
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
+
+    val initialTriple = remember(timerState.totalSeconds) {
+        BakingTimerFormatter.secondsToHms(timerState.totalSeconds)
+    }
+    var hoursInput by remember { mutableStateOf(initialTriple.first.toString()) }
+    var minutesInput by remember { mutableStateOf(initialTriple.second.toString()) }
+    var secondsInput by remember { mutableStateOf(initialTriple.third.toString()) }
+    var showSavedMenu by remember { mutableStateOf(false) }
+    var showSaveDialog by remember { mutableStateOf(false) }
+    var saveNameDraft by remember { mutableStateOf("") }
+
+    fun syncInputsFromSeconds(totalSeconds: Int) {
+        val (h, m, s) = BakingTimerFormatter.secondsToHms(totalSeconds)
+        hoursInput = h.toString()
+        minutesInput = m.toString()
+        secondsInput = s.toString()
+    }
+
+    fun parsedInputSeconds(): Int {
+        val h = hoursInput.toIntOrNull() ?: 0
+        val m = minutesInput.toIntOrNull() ?: 0
+        val s = secondsInput.toIntOrNull() ?: 0
+        return BakingTimerFormatter.hmsToSeconds(h, m, s)
+    }
+
+    fun applyProgrammedTime(clearLabel: Boolean = true) {
+        val secs = parsedInputSeconds()
+        if (secs > 0) {
+            timerState.setDurationSeconds(secs, label = if (clearLabel) null else timerState.activeLabel)
+            syncInputsFromSeconds(secs)
+        }
+    }
 
     // Drive countdown using monotonic elapsedRealtime clock
     LaunchedEffect(timerState.isRunning, timerState.endElapsedRealtimeMs) {
@@ -255,14 +177,12 @@ fun BakingTimerOverlay(
         var offsetY by remember { mutableStateOf(0f) }
         var hasUserDragged by remember { mutableStateOf(false) }
 
-        // Keep overlay clamped safely inside the screen on collapse/expand/rotation
         val maxOffsetX = (parentWidthPx - cardSize.width).coerceAtLeast(0f)
         val maxOffsetY = (parentHeightPx - cardSize.height).coerceAtLeast(0f)
 
         LaunchedEffect(parentWidthPx, parentHeightPx, cardSize) {
             if (cardSize.width > 0 && cardSize.height > 0) {
                 if (!hasUserDragged) {
-                    // Default position: bottom-right clear of top header & recipe photo
                     offsetX = maxOffsetX
                     offsetY = maxOffsetY
                 } else {
@@ -284,10 +204,10 @@ fun BakingTimerOverlay(
         )
 
         val containerColor by animateColorAsState(
-            targetValue = when {
-                timerState.isFinished -> MaterialTheme.colorScheme.errorContainer
-                timerState.isRunning -> MaterialTheme.colorScheme.surface
-                else -> MaterialTheme.colorScheme.surface
+            targetValue = if (timerState.isFinished) {
+                MaterialTheme.colorScheme.errorContainer
+            } else {
+                MaterialTheme.colorScheme.surface
             },
             label = "timer_container_color"
         )
@@ -321,7 +241,6 @@ fun BakingTimerOverlay(
             label = "timer_expand_collapse"
         ) { expanded ->
             if (!expanded) {
-                // Collapsed draggable pill hovering cleanly on top of the recipe
                 Surface(
                     shape = RoundedCornerShape(28.dp),
                     color = containerColor,
@@ -352,21 +271,28 @@ fun BakingTimerOverlay(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
+                        val durationText = if (timerState.isFinished) {
+                            "Done!"
+                        } else {
+                            BakingTimerFormatter.formatDuration(timerState.remainingSeconds)
+                        }
                         Text(
-                            text = if (timerState.isFinished) {
-                                "Done!"
+                            text = if (!timerState.activeLabel.isNullOrBlank() && !timerState.isFinished) {
+                                "${timerState.activeLabel!!.take(14)} • $durationText"
                             } else {
-                                BakingTimerFormatter.formatDuration(timerState.remainingSeconds)
+                                durationText
                             },
                             style = MonoMeasurementStyle.copy(
-                                fontSize = 15.sp,
+                                fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold
                             ),
                             color = if (timerState.isFinished) {
                                 MaterialTheme.colorScheme.onErrorContainer
                             } else {
                                 MaterialTheme.colorScheme.onSurface
-                            }
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         IconButton(
@@ -391,7 +317,6 @@ fun BakingTimerOverlay(
                     }
                 }
             } else {
-                // Expanded floating Baking Timer Card
                 Surface(
                     shape = MaterialTheme.shapes.large,
                     color = containerColor,
@@ -399,14 +324,14 @@ fun BakingTimerOverlay(
                     shadowElevation = 10.dp,
                     tonalElevation = 6.dp,
                     modifier = Modifier
-                        .widthIn(min = 260.dp, max = 310.dp)
+                        .widthIn(min = 276.dp, max = 330.dp)
                         .testTag("baking_timer_card")
                 ) {
                     Column(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        // Header row with drag indicator, minimize & close
+                        // Header row
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -437,15 +362,26 @@ fun BakingTimerOverlay(
                                     },
                                     modifier = Modifier.size(18.dp)
                                 )
-                                Text(
-                                    text = if (timerState.isFinished) "Time's Up!" else "Baking Timer",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = if (timerState.isFinished) {
-                                        MaterialTheme.colorScheme.onErrorContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface
+                                Column {
+                                    Text(
+                                        text = if (timerState.isFinished) "Time's Up!" else "Baking Timer",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = if (timerState.isFinished) {
+                                            MaterialTheme.colorScheme.onErrorContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        }
+                                    )
+                                    if (!timerState.activeLabel.isNullOrBlank()) {
+                                        Text(
+                                            text = timerState.activeLabel!!,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                     }
-                                )
+                                }
                             }
 
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -527,43 +463,180 @@ fun BakingTimerOverlay(
                                 Text("Dismiss Alarm")
                             }
                         } else {
-                            // Quick fine adjustments
-                            FlowRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                listOf(
-                                    "-5m" to -300,
-                                    "-1m" to -60,
-                                    "+1m" to 60,
-                                    "+5m" to 300
-                                ).forEach { (label, delta) ->
-                                    FilterChip(
-                                        selected = false,
-                                        onClick = { timerState.adjustSeconds(delta) },
-                                        label = { Text(label, style = MaterialTheme.typography.labelSmall) }
+                            if (!timerState.isRunning) {
+                                // Saved Timers dropdown menu
+                                Box(modifier = Modifier.fillMaxWidth()) {
+                                    OutlinedButton(
+                                        onClick = { showSavedMenu = true },
+                                        shape = MaterialTheme.shapes.small,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(48.dp)
+                                            .testTag("baking_timer_saved_dropdown_button")
+                                    ) {
+                                        Text(
+                                            text = timerState.activeLabel ?: "Saved Timers (${savedTimers.size})",
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Icon(
+                                            imageVector = Icons.Rounded.ArrowDropDown,
+                                            contentDescription = "Open saved timers"
+                                        )
+                                    }
+                                    DropdownMenu(
+                                        expanded = showSavedMenu,
+                                        onDismissRequest = { showSavedMenu = false },
+                                        modifier = Modifier.heightIn(max = 280.dp)
+                                    ) {
+                                        if (savedTimers.isEmpty()) {
+                                            DropdownMenuItem(
+                                                text = {
+                                                    Text(
+                                                        text = "No saved timers yet. Set a time and tap Save.",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                },
+                                                onClick = { showSavedMenu = false },
+                                                enabled = false
+                                            )
+                                        } else {
+                                            savedTimers.forEach { saved ->
+                                                DropdownMenuItem(
+                                                    text = {
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                            modifier = Modifier.fillMaxWidth()
+                                                        ) {
+                                                            Column(modifier = Modifier.weight(1f)) {
+                                                                Text(
+                                                                    text = saved.name,
+                                                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                                                        fontWeight = if (saved.name == timerState.activeLabel) {
+                                                                            FontWeight.Bold
+                                                                        } else {
+                                                                            FontWeight.Normal
+                                                                        }
+                                                                    ),
+                                                                    maxLines = 1,
+                                                                    overflow = TextOverflow.Ellipsis
+                                                                )
+                                                                Text(
+                                                                    text = BakingTimerFormatter.formatDuration(saved.durationSeconds),
+                                                                    style = MonoMeasurementStyle,
+                                                                    color = MaterialTheme.colorScheme.primary
+                                                                )
+                                                            }
+                                                            IconButton(
+                                                                onClick = {
+                                                                    if (timerState.activeLabel == saved.name) {
+                                                                        timerState.activeLabel = null
+                                                                    }
+                                                                    onDeleteSavedTimer(saved.id)
+                                                                }
+                                                            ) {
+                                                                Icon(
+                                                                    imageVector = Icons.Rounded.DeleteOutline,
+                                                                    contentDescription = "Delete ${saved.name}",
+                                                                    tint = MaterialTheme.colorScheme.error,
+                                                                    modifier = Modifier.size(18.dp)
+                                                                )
+                                                            }
+                                                        }
+                                                    },
+                                                    onClick = {
+                                                        timerState.setDurationSeconds(saved.durationSeconds, label = saved.name)
+                                                        syncInputsFromSeconds(saved.durationSeconds)
+                                                        showSavedMenu = false
+                                                    },
+                                                    modifier = Modifier.testTag("saved_timer_item_${saved.id}")
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Programmable Hours / Minutes / Seconds inputs
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    OutlinedTextField(
+                                        value = hoursInput,
+                                        onValueChange = { hoursInput = it.filter { c -> c.isDigit() }.take(2) },
+                                        singleLine = true,
+                                        label = { Text("Hr") },
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        textStyle = MonoMeasurementStyle,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("baking_timer_hours_input")
+                                    )
+                                    OutlinedTextField(
+                                        value = minutesInput,
+                                        onValueChange = { minutesInput = it.filter { c -> c.isDigit() }.take(3) },
+                                        singleLine = true,
+                                        label = { Text("Min") },
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        textStyle = MonoMeasurementStyle,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("baking_timer_minutes_input")
+                                    )
+                                    OutlinedTextField(
+                                        value = secondsInput,
+                                        onValueChange = { secondsInput = it.filter { c -> c.isDigit() }.take(2) },
+                                        singleLine = true,
+                                        label = { Text("Sec") },
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        textStyle = MonoMeasurementStyle,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("baking_timer_seconds_input")
                                     )
                                 }
-                            }
 
-                            // Baking presets
-                            FlowRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                listOf(5, 10, 15, 30, 45, 60).forEach { mins ->
-                                    FilterChip(
-                                        selected = !timerState.isRunning && timerState.totalSeconds == mins * 60 && timerState.remainingSeconds == mins * 60,
-                                        onClick = { timerState.setPresetMinutes(mins) },
-                                        label = {
-                                            Text(
-                                                text = if (mins == 60) "1h" else "${mins}m",
-                                                style = MaterialTheme.typography.labelSmall
-                                            )
-                                        }
-                                    )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    OutlinedButton(
+                                        onClick = { applyProgrammedTime(clearLabel = true) },
+                                        enabled = parsedInputSeconds() > 0,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp)
+                                            .testTag("baking_timer_set_button")
+                                    ) {
+                                        Text("Set")
+                                    }
+                                    OutlinedButton(
+                                        onClick = {
+                                            val secs = parsedInputSeconds()
+                                            if (secs > 0) {
+                                                applyProgrammedTime(clearLabel = false)
+                                                saveNameDraft = timerState.activeLabel.orEmpty()
+                                                showSaveDialog = true
+                                            }
+                                        },
+                                        enabled = parsedInputSeconds() > 0,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp)
+                                            .testTag("baking_timer_save_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.BookmarkAdd,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("Save")
+                                    }
                                 }
                             }
 
@@ -573,8 +646,17 @@ fun BakingTimerOverlay(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Button(
-                                    onClick = { timerState.startOrPause() },
-                                    enabled = timerState.remainingSeconds > 0 || timerState.isRunning,
+                                    onClick = {
+                                        if (!timerState.isRunning) {
+                                            val programmed = parsedInputSeconds()
+                                            if (programmed > 0 && programmed != timerState.totalSeconds) {
+                                                timerState.setDurationSeconds(programmed, label = null)
+                                                syncInputsFromSeconds(programmed)
+                                            }
+                                        }
+                                        timerState.startOrPause()
+                                    },
+                                    enabled = timerState.isRunning || timerState.remainingSeconds > 0 || parsedInputSeconds() > 0,
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(48.dp)
@@ -594,7 +676,10 @@ fun BakingTimerOverlay(
                                 }
 
                                 OutlinedButton(
-                                    onClick = { timerState.reset() },
+                                    onClick = {
+                                        timerState.reset()
+                                        syncInputsFromSeconds(timerState.remainingSeconds)
+                                    },
                                     modifier = Modifier
                                         .height(48.dp)
                                         .testTag("baking_timer_reset_button")
@@ -611,5 +696,60 @@ fun BakingTimerOverlay(
                 }
             }
         }
+    }
+
+    if (showSaveDialog) {
+        val durationToSave = parsedInputSeconds().coerceAtLeast(timerState.totalSeconds)
+        AlertDialog(
+            onDismissRequest = { showSaveDialog = false },
+            title = { Text("Save Timer") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Duration: ${BakingTimerFormatter.formatDuration(durationToSave)}",
+                        style = MonoMeasurementStyle.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    OutlinedTextField(
+                        value = saveNameDraft,
+                        onValueChange = { saveNameDraft = it.take(40) },
+                        singleLine = true,
+                        label = { Text("Timer Name") },
+                        placeholder = { Text("e.g., First Rise (Bread)") },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("save_timer_name_input")
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val trimmed = saveNameDraft.trim()
+                        if (trimmed.isNotEmpty() && durationToSave > 0) {
+                            val newTimer = SavedBakingTimer(
+                                id = UUID.randomUUID().toString(),
+                                name = trimmed,
+                                durationSeconds = durationToSave
+                            )
+                            onSaveTimer(newTimer)
+                            timerState.setDurationSeconds(durationToSave, label = trimmed)
+                            syncInputsFromSeconds(durationToSave)
+                            showSaveDialog = false
+                        }
+                    },
+                    enabled = saveNameDraft.trim().isNotEmpty() && durationToSave > 0,
+                    modifier = Modifier.testTag("save_timer_confirm_button")
+                ) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSaveDialog = false }) {
+                    Text("Cancel")
+                }
+            },
+            modifier = Modifier.testTag("save_timer_dialog")
+        )
     }
 }

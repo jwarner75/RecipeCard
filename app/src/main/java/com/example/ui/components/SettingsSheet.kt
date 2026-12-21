@@ -150,7 +150,7 @@ fun SettingsSheet(
                 }
             }
 
-            // 2. Pop-Out Baking Timer
+            // 2. Baking Timer
             Surface(
                 shape = MaterialTheme.shapes.large,
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
@@ -180,14 +180,14 @@ fun SettingsSheet(
                         )
                         Column {
                             Text(
-                                text = "Pop-Out Baking Timer",
+                                text = "Baking Timer",
                                 style = MaterialTheme.typography.titleMedium
                             )
                             Text(
                                 text = if (settings.bakingTimerEnabled) {
-                                    "On — floating timer appears on top of opened recipes"
+                                    "On — programmable timer appears with saved timers"
                                 } else {
-                                    "Off — turn on to float a draggable baking timer"
+                                    "Off — turn on to open the programmable baking timer"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
