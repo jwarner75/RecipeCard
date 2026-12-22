@@ -114,6 +114,7 @@ object RecipeTextParser {
 
     private val bulletPrefixRegex = Regex("""^(?:[-*•–—]\s*|\[\s*[xX]?\s*\]\s*)""")
     private val stepPrefixRegex = Regex("""^(?:step\s+\d+\s*[-:.)]\s*|\d+\s*[.):]\s*|[-*•–—]\s*)""", RegexOption.IGNORE_CASE)
+    private val sectionHeaderRegex = Regex("""^\[([^\]\r\n]+)\]$""")
     private val fractionCharPattern = unicodeFractions.keys.joinToString("")
     private val leadingQtyRegex = Regex(
         """^(\d+\s+\d+\s*/\s*\d+|\d+\s*[$fractionCharPattern]|\d+\s*/\s*\d+|[$fractionCharPattern]|\d+(?:\.\d+)?|\.\d+)(?:\s*(?:[-–—]|to)\s*(?:\d+\s*/\s*\d+|[$fractionCharPattern]|\d+(?:\.\d+)?))?\s*""",
@@ -125,6 +126,25 @@ object RecipeTextParser {
             unit.replace(".", "\\.").replace(" ", "\\s+")
         }
     private val leadingUnitRegex = Regex("""^($unitPattern)\.?(?=\s+|$)""", RegexOption.IGNORE_CASE)
+
+    /**
+     * Extracts the title from a bracketed section line such as "[Wet]", "[Dry]",
+     * "[Filling]", or "[Pie Crust]". Ignores empty brackets or checkbox tokens ("[ ]", "[x]").
+     */
+    fun extractSectionTitle(rawLine: String): String? {
+        val trimmed = rawLine.trim()
+        val match = sectionHeaderRegex.matchEntire(trimmed) ?: return null
+        val inner = match.groupValues[1].trim()
+        if (inner.isEmpty() || inner.equals("x", ignoreCase = true)) return null
+        return inner
+    }
+
+    fun isSectionHeader(ingredient: RecipeIngredient): Boolean {
+        return ingredient.quantity == 0.0 &&
+            ingredient.unit.isBlank() &&
+            ingredient.note.isBlank() &&
+            extractSectionTitle(ingredient.name) != null
+    }
 
     fun parseIngredients(rawText: String): List<RecipeIngredient> {
         return rawText
@@ -139,11 +159,16 @@ object RecipeTextParser {
         return ingredients
             .filter { it.name.isNotBlank() }
             .joinToString("\n") { ing ->
-                val qty = if (ing.quantity > 0.0) IngredientScaler.formatQuantity(ing.quantity) else ""
-                val mainPart = listOf(qty, ing.unit.trim(), ing.name.trim())
-                    .filter { it.isNotBlank() }
-                    .joinToString(" ")
-                if (ing.note.isNotBlank()) "$mainPart, ${ing.note.trim()}" else mainPart
+                val sectionTitle = if (isSectionHeader(ing)) extractSectionTitle(ing.name) else null
+                if (sectionTitle != null) {
+                    "[$sectionTitle]"
+                } else {
+                    val qty = if (ing.quantity > 0.0) IngredientScaler.formatQuantity(ing.quantity) else ""
+                    val mainPart = listOf(qty, ing.unit.trim(), ing.name.trim())
+                        .filter { it.isNotBlank() }
+                        .joinToString(" ")
+                    if (ing.note.isNotBlank()) "$mainPart, ${ing.note.trim()}" else mainPart
+                }
             }
     }
 
@@ -152,6 +177,10 @@ object RecipeTextParser {
             .lineSequence()
             .map { it.trim().replace(stepPrefixRegex, "").trim() }
             .filter { it.isNotBlank() }
+            .map { line ->
+                val sectionTitle = extractSectionTitle(line)
+                if (sectionTitle != null) "[$sectionTitle]" else line
+            }
             .toList()
     }
 
@@ -164,6 +193,16 @@ object RecipeTextParser {
 
     private fun parseIngredientLine(line: String): RecipeIngredient? {
         if (line.isBlank()) return null
+
+        val sectionTitle = extractSectionTitle(line)
+        if (sectionTitle != null) {
+            return RecipeIngredient(
+                quantity = 0.0,
+                unit = "",
+                name = "[$sectionTitle]",
+                note = ""
+            )
+        }
 
         val qtyMatch = leadingQtyRegex.find(line)
         val quantity = if (qtyMatch != null) {

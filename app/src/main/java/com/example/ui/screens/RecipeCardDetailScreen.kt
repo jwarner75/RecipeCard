@@ -84,6 +84,7 @@ import com.example.ui.components.RecipePhotoView
 import com.example.ui.theme.MonoMeasurementStyle
 import com.example.util.IngredientDisplayUnitMode
 import com.example.util.IngredientScaler
+import com.example.util.RecipeTextParser
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -538,6 +539,9 @@ fun RecipeCardDetailScreen(
                         modifier = Modifier.padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        val ingredientItemCount = remember(recipe.ingredients) {
+                            recipe.ingredients.count { !RecipeTextParser.isSectionHeader(it) }
+                        }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -549,7 +553,7 @@ fun RecipeCardDetailScreen(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "${recipe.ingredients.size}",
+                                text = "$ingredientItemCount",
                                 style = MonoMeasurementStyle,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -564,71 +568,109 @@ fun RecipeCardDetailScreen(
                             )
                         } else {
                             recipe.ingredients.forEachIndexed { index, ingredient ->
-                                val scaled = IngredientScaler.formatScaledIngredient(
-                                    ingredient = ingredient,
-                                    baseServings = recipe.servings,
-                                    targetServings = targetServings,
-                                    displayUnitMode = activeUnitMode
-                                )
-                                val isChecked = index in checkedIngredients
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(MaterialTheme.shapes.small)
-                                        .clickable {
-                                            checkedIngredients = if (isChecked) {
-                                                checkedIngredients - index
-                                            } else {
-                                                checkedIngredients + index
-                                            }
-                                        }
-                                        .padding(vertical = 4.dp, horizontal = 2.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.Top
-                                ) {
-                                    Icon(
-                                        imageVector = if (isChecked) {
-                                            Icons.Rounded.CheckCircle
-                                        } else {
-                                            Icons.Rounded.RadioButtonUnchecked
-                                        },
-                                        contentDescription = null,
+                                val sectionTitle = if (RecipeTextParser.isSectionHeader(ingredient)) {
+                                    RecipeTextParser.extractSectionTitle(ingredient.name)
+                                } else {
+                                    null
+                                }
+                                if (sectionTitle != null) {
+                                    if (index > 0) {
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                    }
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        shape = MaterialTheme.shapes.small,
                                         modifier = Modifier
-                                            .padding(top = 2.dp)
-                                            .size(16.dp),
-                                        tint = if (isChecked) {
-                                            MaterialTheme.colorScheme.secondary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                                        }
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        if (scaled.measure.isNotBlank()) {
+                                            .fillMaxWidth()
+                                            .testTag("ingredient_section_header_$index")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.height(IntrinsicSize.Min),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .width(4.dp)
+                                                    .fillMaxHeight()
+                                                    .background(MaterialTheme.colorScheme.primary)
+                                            )
                                             Text(
-                                                text = scaled.measure,
-                                                style = MonoMeasurementStyle.copy(
-                                                    textDecoration = if (isChecked) TextDecoration.LineThrough else null
+                                                text = sectionTitle,
+                                                style = MaterialTheme.typography.titleSmall.copy(
+                                                    fontWeight = FontWeight.Bold
                                                 ),
-                                                color = MaterialTheme.colorScheme.primary
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                             )
                                         }
-                                        Text(
-                                            text = buildString {
-                                                append(scaled.name)
-                                                if (scaled.note.isNotBlank()) {
-                                                    append(", ")
-                                                    append(scaled.note)
+                                    }
+                                } else {
+                                    val scaled = IngredientScaler.formatScaledIngredient(
+                                        ingredient = ingredient,
+                                        baseServings = recipe.servings,
+                                        targetServings = targetServings,
+                                        displayUnitMode = activeUnitMode
+                                    )
+                                    val isChecked = index in checkedIngredients
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(MaterialTheme.shapes.small)
+                                            .clickable {
+                                                checkedIngredients = if (isChecked) {
+                                                    checkedIngredients - index
+                                                } else {
+                                                    checkedIngredients + index
                                                 }
-                                            },
-                                            style = MaterialTheme.typography.bodyMedium.copy(
-                                                textDecoration = if (isChecked) TextDecoration.LineThrough else null
-                                            ),
-                                            color = if (isChecked) {
-                                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                                            }
+                                            .padding(vertical = 4.dp, horizontal = 2.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.Top
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isChecked) {
+                                                Icons.Rounded.CheckCircle
                                             } else {
-                                                MaterialTheme.colorScheme.onSurface
+                                                Icons.Rounded.RadioButtonUnchecked
+                                            },
+                                            contentDescription = null,
+                                            modifier = Modifier
+                                                .padding(top = 2.dp)
+                                                .size(16.dp),
+                                            tint = if (isChecked) {
+                                                MaterialTheme.colorScheme.secondary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                                             }
                                         )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            if (scaled.measure.isNotBlank()) {
+                                                Text(
+                                                    text = scaled.measure,
+                                                    style = MonoMeasurementStyle.copy(
+                                                        textDecoration = if (isChecked) TextDecoration.LineThrough else null
+                                                    ),
+                                                    color = MaterialTheme.colorScheme.primary
+                                                )
+                                            }
+                                            Text(
+                                                text = buildString {
+                                                    append(scaled.name)
+                                                    if (scaled.note.isNotBlank()) {
+                                                        append(", ")
+                                                        append(scaled.note)
+                                                    }
+                                                },
+                                                style = MaterialTheme.typography.bodyMedium.copy(
+                                                    textDecoration = if (isChecked) TextDecoration.LineThrough else null
+                                                ),
+                                                color = if (isChecked) {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurface
+                                                }
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -650,6 +692,9 @@ fun RecipeCardDetailScreen(
                         modifier = Modifier.padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        val directionStepCount = remember(recipe.directions) {
+                            recipe.directions.count { RecipeTextParser.extractSectionTitle(it) == null }
+                        }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -661,7 +706,7 @@ fun RecipeCardDetailScreen(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "${recipe.directions.size}",
+                                text = "$directionStepCount",
                                 style = MonoMeasurementStyle,
                                 color = MaterialTheme.colorScheme.secondary
                             )
@@ -675,59 +720,97 @@ fun RecipeCardDetailScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         } else {
+                            var stepNumberInSection = 0
                             recipe.directions.forEachIndexed { index, step ->
-                                val isDone = index in completedSteps
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(MaterialTheme.shapes.small)
-                                        .clickable {
-                                            completedSteps = if (isDone) {
-                                                completedSteps - index
-                                            } else {
-                                                completedSteps + index
-                                            }
-                                        }
-                                        .padding(vertical = 4.dp, horizontal = 2.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.Top
-                                ) {
-                                    Box(
+                                val sectionTitle = RecipeTextParser.extractSectionTitle(step)
+                                if (sectionTitle != null) {
+                                    stepNumberInSection = 0
+                                    if (index > 0) {
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                    }
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.secondaryContainer,
+                                        shape = MaterialTheme.shapes.small,
                                         modifier = Modifier
-                                            .padding(top = 1.dp)
-                                            .size(22.dp)
-                                            .clip(CircleShape)
-                                            .background(
-                                                if (isDone) {
-                                                    MaterialTheme.colorScheme.secondary
-                                                } else {
-                                                    MaterialTheme.colorScheme.primaryContainer
-                                                }
-                                            ),
-                                        contentAlignment = Alignment.Center
+                                            .fillMaxWidth()
+                                            .testTag("direction_section_header_$index")
                                     ) {
-                                        Text(
-                                            text = "${index + 1}",
-                                            style = MonoMeasurementStyle.copy(fontWeight = FontWeight.Bold),
-                                            color = if (isDone) {
-                                                MaterialTheme.colorScheme.onSecondary
-                                            } else {
-                                                MaterialTheme.colorScheme.onPrimaryContainer
+                                        Row(
+                                            modifier = Modifier.height(IntrinsicSize.Min),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .width(4.dp)
+                                                    .fillMaxHeight()
+                                                    .background(MaterialTheme.colorScheme.secondary)
+                                            )
+                                            Text(
+                                                text = sectionTitle,
+                                                style = MaterialTheme.typography.titleSmall.copy(
+                                                    fontWeight = FontWeight.Bold
+                                                ),
+                                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    stepNumberInSection += 1
+                                    val displayStepNumber = stepNumberInSection
+                                    val isDone = index in completedSteps
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(MaterialTheme.shapes.small)
+                                            .clickable {
+                                                completedSteps = if (isDone) {
+                                                    completedSteps - index
+                                                } else {
+                                                    completedSteps + index
+                                                }
                                             }
+                                            .padding(vertical = 4.dp, horizontal = 2.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.Top
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .padding(top = 1.dp)
+                                                .size(22.dp)
+                                                .clip(CircleShape)
+                                                .background(
+                                                    if (isDone) {
+                                                        MaterialTheme.colorScheme.secondary
+                                                    } else {
+                                                        MaterialTheme.colorScheme.primaryContainer
+                                                    }
+                                                ),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = "$displayStepNumber",
+                                                style = MonoMeasurementStyle.copy(fontWeight = FontWeight.Bold),
+                                                color = if (isDone) {
+                                                    MaterialTheme.colorScheme.onSecondary
+                                                } else {
+                                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                                }
+                                            )
+                                        }
+                                        Text(
+                                            text = step,
+                                            style = MaterialTheme.typography.bodyMedium.copy(
+                                                textDecoration = if (isDone) TextDecoration.LineThrough else null
+                                            ),
+                                            color = if (isDone) {
+                                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurface
+                                            },
+                                            modifier = Modifier.weight(1f)
                                         )
                                     }
-                                    Text(
-                                        text = step,
-                                        style = MaterialTheme.typography.bodyMedium.copy(
-                                            textDecoration = if (isDone) TextDecoration.LineThrough else null
-                                        ),
-                                        color = if (isDone) {
-                                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface
-                                        },
-                                        modifier = Modifier.weight(1f)
-                                    )
                                 }
                             }
                         }

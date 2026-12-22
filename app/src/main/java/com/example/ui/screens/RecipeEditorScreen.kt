@@ -515,12 +515,13 @@ fun RecipeEditorScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text("Ingredients", style = MaterialTheme.typography.titleLarge)
+                        val ingredientItemCount = parsedIngredients.count { !RecipeTextParser.isSectionHeader(it) }
                         Surface(
                             color = MaterialTheme.colorScheme.secondaryContainer,
                             shape = MaterialTheme.shapes.small
                         ) {
                             Text(
-                                text = if (parsedIngredients.size == 1) "1 item" else "${parsedIngredients.size} items",
+                                text = if (ingredientItemCount == 1) "1 item" else "$ingredientItemCount items",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -534,10 +535,10 @@ fun RecipeEditorScreen(
                         minLines = 5,
                         maxLines = 14,
                         placeholder = {
-                            Text("2 cups all-purpose flour\n1/2 tsp salt\n2 eggs, lightly beaten")
+                            Text("[Pie Crust]\n1 1/4 cups all-purpose flour\n1/2 cup butter, cold\n[Filling]\n4 cups apples, sliced\n1/2 cup sugar")
                         },
                         supportingText = {
-                            Text("Enter one ingredient per line. Quantities, units, and notes after commas are detected automatically.")
+                            Text("One per line. Use [Brackets] like [Wet], [Dry], [Filling], or [Pie Crust] to add bold highlighted section titles.")
                         },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -563,12 +564,13 @@ fun RecipeEditorScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text("Directions", style = MaterialTheme.typography.titleLarge)
+                        val directionStepCount = parsedDirections.count { RecipeTextParser.extractSectionTitle(it) == null }
                         Surface(
                             color = MaterialTheme.colorScheme.secondaryContainer,
                             shape = MaterialTheme.shapes.small
                         ) {
                             Text(
-                                text = if (parsedDirections.size == 1) "1 step" else "${parsedDirections.size} steps",
+                                text = if (directionStepCount == 1) "1 step" else "$directionStepCount steps",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -582,10 +584,10 @@ fun RecipeEditorScreen(
                         minLines = 5,
                         maxLines = 16,
                         placeholder = {
-                            Text("Preheat oven to 375°F.\nMix dry ingredients in a large bowl.\nBake for 25 minutes until golden.")
+                            Text("[Pie Crust]\nMix flour and butter.\nPress into pie pan.\n[Filling]\nToss apples with sugar and pour into crust.")
                         },
                         supportingText = {
-                            Text("Enter one step per line. Step numbers are added automatically on the recipe card.")
+                            Text("One step per line. Use [Brackets] like [Pie Crust] or [Filling] to highlight sections. Step numbers reset in each section.")
                         },
                         modifier = Modifier
                             .fillMaxWidth()

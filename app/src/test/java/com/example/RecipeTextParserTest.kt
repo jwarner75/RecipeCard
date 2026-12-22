@@ -94,4 +94,54 @@ class RecipeTextParserTest {
         assertEquals(1, parsed.size)
         assertEquals(RecipeIngredient(0.0, "", "2 cups", ""), parsed[0])
     }
+
+    @Test
+    fun sectionHeaders_parseHighlightAndRoundTripInIngredientsAndDirections() {
+        assertEquals("Wet", RecipeTextParser.extractSectionTitle("[Wet]"))
+        assertEquals("Pie Crust", RecipeTextParser.extractSectionTitle("  [ Pie Crust ]  "))
+        assertEquals(null, RecipeTextParser.extractSectionTitle("[ ]"))
+        assertEquals(null, RecipeTextParser.extractSectionTitle("[x]"))
+        assertEquals(null, RecipeTextParser.extractSectionTitle("[ ] 2 eggs"))
+
+        val rawIngredients = """
+            [Dry]
+            2 cups flour
+            1 tsp salt
+            [Wet]
+            1 cup milk
+        """.trimIndent()
+        val parsedIng = RecipeTextParser.parseIngredients(rawIngredients)
+        assertEquals(5, parsedIng.size)
+        assertEquals(true, RecipeTextParser.isSectionHeader(parsedIng[0]))
+        assertEquals("[Dry]", parsedIng[0].name)
+        assertEquals(false, RecipeTextParser.isSectionHeader(parsedIng[1]))
+        assertEquals(true, RecipeTextParser.isSectionHeader(parsedIng[3]))
+        assertEquals("[Wet]", parsedIng[3].name)
+
+        // Round-trips cleanly
+        val formattedIng = RecipeTextParser.formatIngredients(parsedIng)
+        assertEquals(parsedIng, RecipeTextParser.parseIngredients(formattedIng))
+
+        val rawDirections = """
+            [Pie Crust]
+            1. Cut butter into flour.
+            2. Press into pan.
+            [Filling]
+            1. Combine apples and sugar.
+        """.trimIndent()
+        val parsedDirs = RecipeTextParser.parseDirections(rawDirections)
+        assertEquals(
+            listOf(
+                "[Pie Crust]",
+                "Cut butter into flour.",
+                "Press into pan.",
+                "[Filling]",
+                "Combine apples and sugar."
+            ),
+            parsedDirs
+        )
+        assertEquals("Pie Crust", RecipeTextParser.extractSectionTitle(parsedDirs[0]))
+        assertEquals("Filling", RecipeTextParser.extractSectionTitle(parsedDirs[3]))
+    }
 }
+

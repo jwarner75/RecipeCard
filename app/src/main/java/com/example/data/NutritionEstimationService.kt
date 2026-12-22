@@ -74,7 +74,9 @@ class NutritionEstimationService {
         servings: Int,
         ingredients: List<RecipeIngredient>
     ): Result<NutritionFacts> {
-        val validIngredients = ingredients.filter { it.name.trim().isNotEmpty() }
+        val validIngredients = ingredients.filter {
+            it.name.trim().isNotEmpty() && !com.example.util.RecipeTextParser.isSectionHeader(it)
+        }
         if (validIngredients.isEmpty()) {
             return Result.failure(
                 IllegalArgumentException("Add at least one ingredient to estimate nutritional facts.")
