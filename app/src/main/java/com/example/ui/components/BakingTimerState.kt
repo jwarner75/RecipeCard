@@ -10,6 +10,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 
+import java.util.Locale
+
 object BakingTimerFormatter {
     const val DEFAULT_DURATION_SECONDS = 15 * 60
     const val MAX_DURATION_SECONDS = 24 * 60 * 60
@@ -20,9 +22,9 @@ object BakingTimerFormatter {
         val minutes = (clamped % 3600) / 60
         val seconds = clamped % 60
         return if (hours > 0) {
-            String.format("%d:%02d:%02d", hours, minutes, seconds)
+            String.format(Locale.US, "%d:%02d:%02d", hours, minutes, seconds)
         } else {
-            String.format("%02d:%02d", minutes, seconds)
+            String.format(Locale.US, "%02d:%02d", minutes, seconds)
         }
     }
 

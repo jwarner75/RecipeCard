@@ -9,15 +9,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -62,6 +65,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.model.Recipe
 import com.example.model.RecipeCategories
@@ -291,6 +295,8 @@ fun RecipeEditorScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = innerPadding.calculateTopPadding())
+                .consumeWindowInsets(innerPadding)
+                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -418,7 +424,7 @@ fun RecipeEditorScreen(
                     expanded = categoryMenuExpanded,
                     onDismissRequest = { categoryMenuExpanded = false },
                     modifier = Modifier
-                        .fillMaxWidth(0.88f)
+                        .widthIn(min = 240.dp, max = 420.dp)
                         .heightIn(max = 380.dp)
                         .testTag("editor_category_menu")
                 ) {
@@ -477,7 +483,7 @@ fun RecipeEditorScreen(
                     onValueChange = { servingsText = it.filter { c -> c.isDigit() }.take(3) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    label = { Text("Servings") },
+                    label = { Text("Servings", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     modifier = Modifier.weight(1f)
                 )
                 OutlinedTextField(
@@ -485,7 +491,7 @@ fun RecipeEditorScreen(
                     onValueChange = { prepMinutesText = it.filter { c -> c.isDigit() }.take(4) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    label = { Text("Prep (m)") },
+                    label = { Text("Prep (m)", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     modifier = Modifier.weight(1f)
                 )
                 OutlinedTextField(
@@ -493,7 +499,7 @@ fun RecipeEditorScreen(
                     onValueChange = { cookMinutesText = it.filter { c -> c.isDigit() }.take(4) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    label = { Text("Cook (m)") },
+                    label = { Text("Cook (m)", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -618,7 +624,7 @@ fun RecipeEditorScreen(
                     modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    val hasAnyIngredient = parsedIngredients.isNotEmpty()
+                    val hasAnyIngredient = parsedIngredients.any { !RecipeTextParser.isSectionHeader(it) }
                     val isCalculatingNutrition = editorNutritionState is EditorNutritionUiState.Loading
 
                     Row(
@@ -733,7 +739,7 @@ fun RecipeEditorScreen(
                             onValueChange = { fiberText = it.filter { c -> c.isDigit() || c == '.' }.take(6) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            label = { Text("Fiber (g)") },
+                            label = { Text("Fiber (g)", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             modifier = Modifier.weight(1f)
                         )
                         OutlinedTextField(
@@ -741,7 +747,7 @@ fun RecipeEditorScreen(
                             onValueChange = { sugarText = it.filter { c -> c.isDigit() || c == '.' }.take(6) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            label = { Text("Sugar (g)") },
+                            label = { Text("Sugar (g)", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             modifier = Modifier.weight(1f)
                         )
                         OutlinedTextField(
@@ -749,7 +755,7 @@ fun RecipeEditorScreen(
                             onValueChange = { sodiumText = it.filter { c -> c.isDigit() }.take(5) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            label = { Text("Sodium (mg)") },
+                            label = { Text("Sodium (mg)", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             modifier = Modifier.weight(1f)
                         )
                     }

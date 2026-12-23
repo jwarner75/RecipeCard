@@ -9,6 +9,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -24,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,10 +79,12 @@ class MainActivity : ComponentActivity() {
             val appScope = rememberCoroutineScope()
 
             LaunchedEffect(appSettings.autoRotateEnabled) {
-                requestedOrientation = if (appSettings.autoRotateEnabled) {
-                    ActivityInfo.SCREEN_ORIENTATION_SENSOR
-                } else {
-                    ActivityInfo.SCREEN_ORIENTATION_LOCKED
+                runCatching {
+                    requestedOrientation = if (appSettings.autoRotateEnabled) {
+                        ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                    } else {
+                        ActivityInfo.SCREEN_ORIENTATION_LOCKED
+                    }
                 }
             }
 
@@ -187,16 +191,97 @@ private fun RecipeBoxApp(
     val calculatingNutritionRecipeIds by viewModel.calculatingNutritionRecipeIds.collectAsStateWithLifecycle()
     val editorNutritionState by viewModel.editorNutritionState.collectAsStateWithLifecycle()
 
+    var savedPaneType by rememberSaveable { mutableStateOf("library") }
+    var savedPaneRecipeId by rememberSaveable { mutableStateOf("") }
     var activePane by remember { mutableStateOf<ActivePane>(ActivePane.Library) }
-    var showSettingsSheet by remember { mutableStateOf(false) }
-    var showBackupSheet by remember { mutableStateOf(false) }
-    var backupSheetMode by remember { mutableStateOf(com.example.ui.components.BackupSheetMode.BACKUP) }
-    var photoTarget by remember { mutableStateOf<PhotoTarget?>(null) }
-    var editorPhotoOverride by remember { mutableStateOf<SavedPhotoResult?>(null) }
+    var showSettingsSheet by rememberSaveable { mutableStateOf(false) }
+    var showBackupSheet by rememberSaveable { mutableStateOf(false) }
+    var backupSheetModeName by rememberSaveable { mutableStateOf(com.example.ui.components.BackupSheetMode.BACKUP.name) }
+    val backupSheetMode = remember(backupSheetModeName) {
+        com.example.ui.components.BackupSheetMode.entries.firstOrNull { it.name == backupSheetModeName }
+            ?: com.example.ui.components.BackupSheetMode.BACKUP
+    }
+    var photoTargetActive by rememberSaveable { mutableStateOf(false) }
+    var photoTargetRecipeId by rememberSaveable { mutableStateOf<String?>(null) }
+    val photoTarget = if (photoTargetActive) PhotoTarget(recipeId = photoTargetRecipeId) else null
+    var editorPhotoLocalPath by rememberSaveable { mutableStateOf<String?>(null) }
+    var editorPhotoBase64 by rememberSaveable { mutableStateOf<String?>(null) }
+    val editorPhotoOverride = remember(editorPhotoLocalPath, editorPhotoBase64) {
+        val path = editorPhotoLocalPath
+        if (!path.isNullOrBlank()) SavedPhotoResult(path, editorPhotoBase64.orEmpty()) else null
+    }
+
+    fun setActivePaneSynced(pane: ActivePane) {
+        activePane = pane
+        when (pane) {
+            ActivePane.Library -> {
+                savedPaneType = "library"
+                savedPaneRecipeId = ""
+            }
+            is ActivePane.Detail -> {
+                savedPaneType = "detail"
+                savedPaneRecipeId = pane.recipeId
+            }
+            is ActivePane.Edit -> {
+                savedPaneType = if (pane.draft.id.isNotBlank()) "edit_existing" else "edit_new"
+                savedPaneRecipeId = pane.draft.id
+            }
+        }
+    }
+
+    fun openPhotoPicker(recipeId: String?) {
+        photoTargetRecipeId = recipeId
+        photoTargetActive = true
+    }
+
+    fun closePhotoPicker() {
+        photoTargetActive = false
+        photoTargetRecipeId = null
+    }
+
+    fun setEditorPhotoOverride(result: SavedPhotoResult?) {
+        editorPhotoLocalPath = result?.localPath
+        editorPhotoBase64 = result?.thumbnailBase64
+    }
+
     val bakingTimerState = rememberBakingTimerState()
     val unitConverterState = rememberUnitConverterOverlayState()
 
     val snackbarHostState = remember { SnackbarHostState() }
+
+    val allRecipes = (allRecipesState as? RecipesUiState.Success)?.recipes.orEmpty()
+
+    // Rehydrate active pane after Android process death (e.g., returning from Camera on low-RAM phones)
+    LaunchedEffect(allRecipesState, savedPaneType, savedPaneRecipeId) {
+        if (activePane is ActivePane.Library && savedPaneType != "library") {
+            when (savedPaneType) {
+                "edit_new" -> activePane = ActivePane.Edit(Recipe())
+                "detail" -> {
+                    if (allRecipesState is RecipesUiState.Success && savedPaneRecipeId.isNotBlank()) {
+                        activePane = if (allRecipes.any { it.id == savedPaneRecipeId }) {
+                            ActivePane.Detail(savedPaneRecipeId)
+                        } else {
+                            savedPaneType = "library"
+                            savedPaneRecipeId = ""
+                            ActivePane.Library
+                        }
+                    }
+                }
+                "edit_existing" -> {
+                    if (allRecipesState is RecipesUiState.Success && savedPaneRecipeId.isNotBlank()) {
+                        val match = allRecipes.firstOrNull { it.id == savedPaneRecipeId }
+                        activePane = if (match != null) {
+                            ActivePane.Edit(match)
+                        } else {
+                            savedPaneType = "library"
+                            savedPaneRecipeId = ""
+                            ActivePane.Library
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     LaunchedEffect(appSettings.bakingTimerEnabled) {
         if (appSettings.bakingTimerEnabled) {
@@ -227,11 +312,9 @@ private fun RecipeBoxApp(
     // System back button handling for detail pane (editor handles its own BackHandler for unsaved warning)
     BackHandler(enabled = activePane is ActivePane.Detail) {
         viewModel.resetEditorNutritionState()
-        activePane = ActivePane.Library
-        editorPhotoOverride = null
+        setActivePaneSynced(ActivePane.Library)
+        setEditorPhotoOverride(null)
     }
-
-    val allRecipes = (allRecipesState as? RecipesUiState.Success)?.recipes.orEmpty()
 
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
@@ -241,6 +324,7 @@ private fun RecipeBoxApp(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(bottom = outerPadding.calculateBottomPadding())
+                .consumeWindowInsets(outerPadding)
         ) {
             val isExpandedLayout = maxWidth >= 840.dp
 
@@ -259,12 +343,12 @@ private fun RecipeBoxApp(
                         onCategorySelected = viewModel::setSelectedCategory,
                         onToggleSortOrder = onToggleSortOrder,
                         onSelectViewMode = onSelectViewMode,
-                        onRecipeClick = { recipe -> activePane = ActivePane.Detail(recipe.id) },
+                        onRecipeClick = { recipe -> setActivePaneSynced(ActivePane.Detail(recipe.id)) },
                         onToggleFavorite = viewModel::toggleFavorite,
                         onCreateRecipe = {
                             viewModel.resetEditorNutritionState()
-                            editorPhotoOverride = null
-                            activePane = ActivePane.Edit(Recipe())
+                            setEditorPhotoOverride(null)
+                            setActivePaneSynced(ActivePane.Edit(Recipe()))
                         },
                         onOpenSettings = { showSettingsSheet = true },
                         modifier = Modifier
@@ -289,25 +373,25 @@ private fun RecipeBoxApp(
                                     onAutoCalculateNutrition = viewModel::calculateNutritionForEditor,
                                     onConsumeEditorNutrition = viewModel::resetEditorNutritionState,
                                     onOpenPhotoSource = { _, _, _ ->
-                                        photoTarget = PhotoTarget(
-                                            recipeId = pane.draft.id.takeIf { it.isNotBlank() }
-                                        )
+                                        openPhotoPicker(pane.draft.id.takeIf { it.isNotBlank() })
                                     },
                                     onSave = { updated ->
                                         viewModel.resetEditorNutritionState()
                                         viewModel.saveRecipe(updated) { savedId ->
-                                            editorPhotoOverride = null
-                                            activePane = ActivePane.Detail(savedId)
+                                            setEditorPhotoOverride(null)
+                                            setActivePaneSynced(ActivePane.Detail(savedId))
                                         }
                                     },
                                     onCancel = {
                                         viewModel.resetEditorNutritionState()
-                                        editorPhotoOverride = null
-                                        activePane = if (pane.draft.id.isNotBlank()) {
-                                            ActivePane.Detail(pane.draft.id)
-                                        } else {
-                                            ActivePane.Library
-                                        }
+                                        setEditorPhotoOverride(null)
+                                        setActivePaneSynced(
+                                            if (pane.draft.id.isNotBlank()) {
+                                                ActivePane.Detail(pane.draft.id)
+                                            } else {
+                                                ActivePane.Library
+                                            }
+                                        )
                                     }
                                 )
                             }
@@ -318,22 +402,22 @@ private fun RecipeBoxApp(
                                         recipe = recipe,
                                         showBackButton = false,
                                         isCalculatingNutrition = recipe.id in calculatingNutritionRecipeIds,
-                                        onBack = { activePane = ActivePane.Library },
+                                        onBack = { setActivePaneSynced(ActivePane.Library) },
                                         onEdit = {
                                             viewModel.resetEditorNutritionState()
-                                            editorPhotoOverride = null
-                                            activePane = ActivePane.Edit(recipe)
+                                            setEditorPhotoOverride(null)
+                                            setActivePaneSynced(ActivePane.Edit(recipe))
                                         },
                                         onToggleFavorite = { viewModel.toggleFavorite(recipe) },
                                         onSaveNotes = { notes -> viewModel.updateNotes(recipe.id, notes) },
                                         onChangePhoto = {
-                                            photoTarget = PhotoTarget(recipeId = recipe.id)
+                                            openPhotoPicker(recipe.id)
                                         },
                                         onCalculateNutrition = { viewModel.recalculateNutritionForRecipe(recipe) },
                                         onOpenSettings = { showSettingsSheet = true },
                                         onDelete = {
                                             viewModel.deleteRecipe(recipe.id) {
-                                                activePane = ActivePane.Library
+                                                setActivePaneSynced(ActivePane.Library)
                                             }
                                         }
                                     )
@@ -357,13 +441,13 @@ private fun RecipeBoxApp(
                                         onBack = {},
                                         onEdit = {
                                             viewModel.resetEditorNutritionState()
-                                            editorPhotoOverride = null
-                                            activePane = ActivePane.Edit(firstRecipe)
+                                            setEditorPhotoOverride(null)
+                                            setActivePaneSynced(ActivePane.Edit(firstRecipe))
                                         },
                                         onToggleFavorite = { viewModel.toggleFavorite(firstRecipe) },
                                         onSaveNotes = { notes -> viewModel.updateNotes(firstRecipe.id, notes) },
                                         onChangePhoto = {
-                                            photoTarget = PhotoTarget(recipeId = firstRecipe.id)
+                                            openPhotoPicker(firstRecipe.id)
                                         },
                                         onCalculateNutrition = { viewModel.recalculateNutritionForRecipe(firstRecipe) },
                                         onOpenSettings = { showSettingsSheet = true },
@@ -396,12 +480,12 @@ private fun RecipeBoxApp(
                             onCategorySelected = viewModel::setSelectedCategory,
                             onToggleSortOrder = onToggleSortOrder,
                             onSelectViewMode = onSelectViewMode,
-                            onRecipeClick = { recipe -> activePane = ActivePane.Detail(recipe.id) },
+                            onRecipeClick = { recipe -> setActivePaneSynced(ActivePane.Detail(recipe.id)) },
                             onToggleFavorite = viewModel::toggleFavorite,
                             onCreateRecipe = {
                                 viewModel.resetEditorNutritionState()
-                                editorPhotoOverride = null
-                                activePane = ActivePane.Edit(Recipe())
+                                setEditorPhotoOverride(null)
+                                setActivePaneSynced(ActivePane.Edit(Recipe()))
                             },
                             onOpenSettings = { showSettingsSheet = true }
                         )
@@ -413,27 +497,27 @@ private fun RecipeBoxApp(
                                 recipe = recipe,
                                 showBackButton = true,
                                 isCalculatingNutrition = recipe.id in calculatingNutritionRecipeIds,
-                                onBack = { activePane = ActivePane.Library },
+                                onBack = { setActivePaneSynced(ActivePane.Library) },
                                 onEdit = {
                                     viewModel.resetEditorNutritionState()
-                                    editorPhotoOverride = null
-                                    activePane = ActivePane.Edit(recipe)
+                                    setEditorPhotoOverride(null)
+                                    setActivePaneSynced(ActivePane.Edit(recipe))
                                 },
                                 onToggleFavorite = { viewModel.toggleFavorite(recipe) },
                                 onSaveNotes = { notes -> viewModel.updateNotes(recipe.id, notes) },
                                 onChangePhoto = {
-                                    photoTarget = PhotoTarget(recipeId = recipe.id)
+                                    openPhotoPicker(recipe.id)
                                 },
                                 onCalculateNutrition = { viewModel.recalculateNutritionForRecipe(recipe) },
                                 onOpenSettings = { showSettingsSheet = true },
                                 onDelete = {
                                     viewModel.deleteRecipe(recipe.id) {
-                                        activePane = ActivePane.Library
+                                        setActivePaneSynced(ActivePane.Library)
                                     }
                                 }
                             )
-                        } else {
-                            activePane = ActivePane.Library
+                        } else if (allRecipesState is RecipesUiState.Success) {
+                            setActivePaneSynced(ActivePane.Library)
                         }
                     }
                     is ActivePane.Edit -> {
@@ -445,25 +529,25 @@ private fun RecipeBoxApp(
                             onAutoCalculateNutrition = viewModel::calculateNutritionForEditor,
                             onConsumeEditorNutrition = viewModel::resetEditorNutritionState,
                             onOpenPhotoSource = { _, _, _ ->
-                                photoTarget = PhotoTarget(
-                                    recipeId = pane.draft.id.takeIf { it.isNotBlank() }
-                                )
+                                openPhotoPicker(pane.draft.id.takeIf { it.isNotBlank() })
                             },
                             onSave = { updated ->
                                 viewModel.resetEditorNutritionState()
                                 viewModel.saveRecipe(updated) { savedId ->
-                                    editorPhotoOverride = null
-                                    activePane = ActivePane.Detail(savedId)
+                                    setEditorPhotoOverride(null)
+                                    setActivePaneSynced(ActivePane.Detail(savedId))
                                 }
                             },
                             onCancel = {
                                 viewModel.resetEditorNutritionState()
-                                editorPhotoOverride = null
-                                activePane = if (pane.draft.id.isNotBlank()) {
-                                    ActivePane.Detail(pane.draft.id)
-                                } else {
-                                    ActivePane.Library
-                                }
+                                setEditorPhotoOverride(null)
+                                setActivePaneSynced(
+                                    if (pane.draft.id.isNotBlank()) {
+                                        ActivePane.Detail(pane.draft.id)
+                                    } else {
+                                        ActivePane.Library
+                                    }
+                                )
                             }
                         )
                     }
@@ -499,7 +583,7 @@ private fun RecipeBoxApp(
             onToggleUnitConverter = onToggleUnitConverter,
             onOpenBackup = { mode ->
                 viewModel.resetBackupState()
-                backupSheetMode = mode
+                backupSheetModeName = mode.name
                 showBackupSheet = true
             },
             onDismiss = { showSettingsSheet = false }
@@ -531,27 +615,29 @@ private fun RecipeBoxApp(
     photoTarget?.let { target ->
         PhotoSourceSheet(
             onDismiss = {
-                photoTarget = null
+                closePhotoPicker()
             },
             onPickFromDevice = { uri ->
+                val isEditing = activePane is ActivePane.Edit || savedPaneType.startsWith("edit_")
                 viewModel.savePhotoFromUri(
                     context = context,
                     uri = uri,
-                    recipeId = if (activePane is ActivePane.Edit) null else target.recipeId
+                    recipeId = if (isEditing) null else target.recipeId
                 ) { saved ->
-                    if (activePane is ActivePane.Edit) {
-                        editorPhotoOverride = saved
+                    if (isEditing) {
+                        setEditorPhotoOverride(saved)
                     }
                 }
             },
             onCaptureCamera = { file ->
+                val isEditing = activePane is ActivePane.Edit || savedPaneType.startsWith("edit_")
                 viewModel.savePhotoFromCameraFile(
                     context = context,
                     file = file,
-                    recipeId = if (activePane is ActivePane.Edit) null else target.recipeId
+                    recipeId = if (isEditing) null else target.recipeId
                 ) { saved ->
-                    if (activePane is ActivePane.Edit) {
-                        editorPhotoOverride = saved
+                    if (isEditing) {
+                        setEditorPhotoOverride(saved)
                     }
                 }
             }

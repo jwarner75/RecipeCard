@@ -14,6 +14,7 @@ import com.example.model.Recipe
 import com.example.model.RecipeIngredient
 import com.example.util.BackupShareHelper
 import com.example.util.PhotoStorageHelper
+import com.example.util.RecipeTextParser
 import com.example.util.SavedPhotoResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -200,7 +201,7 @@ class RecipeBoxViewModel(
 
     fun recalculateNutritionForRecipe(recipe: Recipe) {
         if (recipe.id.isBlank()) return
-        if (recipe.ingredients.isEmpty()) {
+        if (recipe.ingredients.none { it.name.trim().isNotEmpty() && !RecipeTextParser.isSectionHeader(it) }) {
             _statusBanner.value = "Add ingredients first to calculate nutritional facts."
             return
         }
@@ -217,7 +218,7 @@ class RecipeBoxViewModel(
         servings: Int,
         ingredients: List<RecipeIngredient>
     ) {
-        if (ingredients.none { it.name.trim().isNotEmpty() }) {
+        if (ingredients.none { it.name.trim().isNotEmpty() && !RecipeTextParser.isSectionHeader(it) }) {
             _editorNutritionState.value = EditorNutritionUiState.Error(
                 "Add at least one ingredient first."
             )
@@ -254,7 +255,7 @@ class RecipeBoxViewModel(
     }
 
     private fun shouldAutoCalculateNutrition(recipe: Recipe, existing: Recipe?): Boolean {
-        if (recipe.ingredients.none { it.name.trim().isNotEmpty() }) return false
+        if (recipe.ingredients.none { it.name.trim().isNotEmpty() && !RecipeTextParser.isSectionHeader(it) }) return false
         val hasNutrition = recipe.calories > 0 ||
             recipe.proteinGrams > 0.0 ||
             recipe.carbsGrams > 0.0 ||

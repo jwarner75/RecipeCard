@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.RecipeViewMode
 import com.example.model.Recipe
+import com.example.util.RecipeTextParser
 
 @Composable
 fun RecipeCompactListItem(
@@ -301,8 +302,9 @@ fun RecipeDetailedListCard(
                             modifier = Modifier.size(13.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        val itemCount = recipe.ingredients.count { !RecipeTextParser.isSectionHeader(it) }
                         Text(
-                            text = "${recipe.servings} servings • ${recipe.ingredients.size} items",
+                            text = "${recipe.servings} servings • $itemCount items",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

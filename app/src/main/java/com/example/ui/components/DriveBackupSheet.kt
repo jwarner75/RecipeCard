@@ -121,6 +121,28 @@ fun DriveBackupSheet(
         }
     }
 
+    fun launchCreateBackupDocument() {
+        try {
+            createDocumentLauncher.launch(RecipeBackupSerializer.BACKUP_FILE_NAME)
+        } catch (_: ActivityNotFoundException) {
+            onBackupError("No file picker was found on this device. Try Share Backup instead.")
+        } catch (e: Exception) {
+            onBackupError(e.localizedMessage ?: "Could not open the file picker.")
+        }
+    }
+
+    fun launchOpenBackupDocument() {
+        try {
+            openDocumentLauncher.launch(
+                arrayOf(RecipeBackupSerializer.BACKUP_MIME_TYPE, "text/plain", "*/*")
+            )
+        } catch (_: ActivityNotFoundException) {
+            onBackupError("No file picker was found on this device.")
+        } catch (e: Exception) {
+            onBackupError(e.localizedMessage ?: "Could not open the file picker.")
+        }
+    }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -300,7 +322,7 @@ fun DriveBackupSheet(
                     }
 
                     OutlinedButton(
-                        onClick = { createDocumentLauncher.launch(RecipeBackupSerializer.BACKUP_FILE_NAME) },
+                        onClick = { launchCreateBackupDocument() },
                         enabled = !isLoading && recipeCount > 0,
                         shape = MaterialTheme.shapes.medium,
                         modifier = Modifier
@@ -318,7 +340,7 @@ fun DriveBackupSheet(
                     }
                 } else {
                     Button(
-                        onClick = { createDocumentLauncher.launch(RecipeBackupSerializer.BACKUP_FILE_NAME) },
+                        onClick = { launchCreateBackupDocument() },
                         enabled = !isLoading && recipeCount > 0,
                         shape = MaterialTheme.shapes.medium,
                         modifier = Modifier
@@ -365,11 +387,7 @@ fun DriveBackupSheet(
                 )
 
                 Button(
-                    onClick = {
-                        openDocumentLauncher.launch(
-                            arrayOf(RecipeBackupSerializer.BACKUP_MIME_TYPE, "text/plain", "*/*")
-                        )
-                    },
+                    onClick = { launchOpenBackupDocument() },
                     enabled = !isLoading,
                     shape = MaterialTheme.shapes.medium,
                     modifier = Modifier

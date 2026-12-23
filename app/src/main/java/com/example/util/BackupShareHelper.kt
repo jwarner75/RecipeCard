@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import androidx.core.content.FileProvider
 import com.example.data.RecipeBackupSerializer
 import java.io.File
@@ -15,10 +16,19 @@ object BackupShareHelper {
 
     fun isGoogleDriveInstalled(context: Context): Boolean {
         return try {
-            @Suppress("DEPRECATION")
-            context.packageManager.getPackageInfo(GOOGLE_DRIVE_PACKAGE, 0)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.getPackageInfo(
+                    GOOGLE_DRIVE_PACKAGE,
+                    PackageManager.PackageInfoFlags.of(0L)
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.getPackageInfo(GOOGLE_DRIVE_PACKAGE, 0)
+            }
             true
         } catch (_: PackageManager.NameNotFoundException) {
+            false
+        } catch (_: Exception) {
             false
         }
     }

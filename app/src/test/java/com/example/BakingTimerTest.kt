@@ -67,5 +67,17 @@ class BakingTimerTest {
         assertEquals(null, state.activeLabel)
         assertEquals(900, state.remainingSeconds)
     }
+
+    @Test
+    fun formatDurationUsesAsciiDigitsUnderNonUsLocale() {
+        val original = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale.forLanguageTag("ar-EG"))
+            assertEquals("1:05:09", BakingTimerFormatter.formatDuration(3909))
+            assertEquals("08:04", BakingTimerFormatter.formatDuration(484))
+        } finally {
+            java.util.Locale.setDefault(original)
+        }
+    }
 }
 

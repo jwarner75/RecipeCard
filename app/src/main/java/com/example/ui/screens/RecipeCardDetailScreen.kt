@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -15,11 +16,13 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -72,6 +75,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -194,6 +198,8 @@ fun RecipeCardDetailScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = innerPadding.calculateTopPadding())
+                .consumeWindowInsets(innerPadding)
+                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -517,20 +523,10 @@ fun RecipeCardDetailScreen(
                 }
             }
 
-            // 3. MIDDLE SECTION: Ingredients Box (Left) + Directions Box (Right)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(IntrinsicSize.Min),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.Top
-            ) {
-                // LEFT: Ingredients Box
+            // 3. MIDDLE SECTION: Ingredients & Directions (side-by-side on wide phones/tablets, stacked on narrow phones or large fonts)
+            val ingredientsCard: @Composable (Modifier) -> Unit = { cardModifier ->
                 Surface(
-                    modifier = Modifier
-                        .weight(0.46f)
-                        .fillMaxHeight()
-                        .testTag("ingredients_box"),
+                    modifier = cardModifier.testTag("ingredients_box"),
                     shape = MaterialTheme.shapes.large,
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
@@ -677,13 +673,11 @@ fun RecipeCardDetailScreen(
                         }
                     }
                 }
+            }
 
-                // RIGHT: Directions Box
+            val directionsCard: @Composable (Modifier) -> Unit = { cardModifier ->
                 Surface(
-                    modifier = Modifier
-                        .weight(0.54f)
-                        .fillMaxHeight()
-                        .testTag("directions_box"),
+                    modifier = cardModifier.testTag("directions_box"),
                     shape = MaterialTheme.shapes.large,
                     color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
@@ -818,6 +812,39 @@ fun RecipeCardDetailScreen(
                 }
             }
 
+            val fontScale = LocalDensity.current.fontScale
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val stackVertically = maxWidth < 520.dp || fontScale > 1.35f
+                if (stackVertically) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        ingredientsCard(Modifier.fillMaxWidth())
+                        directionsCard(Modifier.fillMaxWidth())
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Min),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        ingredientsCard(
+                            Modifier
+                                .weight(0.46f)
+                                .fillMaxHeight()
+                        )
+                        directionsCard(
+                            Modifier
+                                .weight(0.54f)
+                                .fillMaxHeight()
+                        )
+                    }
+                }
+            }
+
             // 4. BOTTOM SECTION A: Notes Section
             Surface(
                 modifier = Modifier
@@ -895,23 +922,25 @@ fun RecipeCardDetailScreen(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Row(
+                    val hasActualIngredients = remember(recipe.ingredients) {
+                        recipe.ingredients.any { !RecipeTextParser.isSectionHeader(it) }
+                    }
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.nutrition_title),
-                                style = MaterialTheme.typography.titleLarge,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
+                        Text(
+                            text = stringResource(R.string.nutrition_title),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.align(Alignment.CenterVertically)
+                        )
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            if (recipe.ingredients.isNotEmpty() && onCalculateNutrition != null) {
+                            if (hasActualIngredients && onCalculateNutrition != null) {
                                 TextButton(
                                     onClick = onCalculateNutrition,
                                     enabled = !isCalculatingNutrition,
