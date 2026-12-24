@@ -46,7 +46,6 @@ import com.example.data.local.RecipeDatabase
 import com.example.firebase.configureAppCheck
 import com.example.model.Recipe
 import com.example.ui.components.BakingTimerOverlay
-import com.example.ui.components.DriveBackupSheet
 import com.example.ui.components.PhotoSourceSheet
 import com.example.ui.components.SettingsSheet
 import com.example.ui.components.UnitConverterOverlay
@@ -62,6 +61,8 @@ import com.example.viewmodel.RecipesUiState
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+
+    private var autoRotateEnabled: Boolean = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -79,13 +80,8 @@ class MainActivity : ComponentActivity() {
             val appScope = rememberCoroutineScope()
 
             LaunchedEffect(appSettings.autoRotateEnabled) {
-                runCatching {
-                    requestedOrientation = if (appSettings.autoRotateEnabled) {
-                        ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                    } else {
-                        ActivityInfo.SCREEN_ORIENTATION_LOCKED
-                    }
-                }
+                autoRotateEnabled = appSettings.autoRotateEnabled
+                applyOrientationPreference()
             }
 
             RecipeCardTheme {
@@ -113,6 +109,21 @@ class MainActivity : ComponentActivity() {
                         appScope.launch { settingsRepository.deleteSavedTimer(id) }
                     }
                 )
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        applyOrientationPreference()
+    }
+
+    private fun applyOrientationPreference() {
+        runCatching {
+            requestedOrientation = if (autoRotateEnabled) {
+                ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+            } else {
+                ActivityInfo.SCREEN_ORIENTATION_LOCKED
             }
         }
     }
@@ -195,12 +206,6 @@ private fun RecipeBoxApp(
     var savedPaneRecipeId by rememberSaveable { mutableStateOf("") }
     var activePane by remember { mutableStateOf<ActivePane>(ActivePane.Library) }
     var showSettingsSheet by rememberSaveable { mutableStateOf(false) }
-    var showBackupSheet by rememberSaveable { mutableStateOf(false) }
-    var backupSheetModeName by rememberSaveable { mutableStateOf(com.example.ui.components.BackupSheetMode.BACKUP.name) }
-    val backupSheetMode = remember(backupSheetModeName) {
-        com.example.ui.components.BackupSheetMode.entries.firstOrNull { it.name == backupSheetModeName }
-            ?: com.example.ui.components.BackupSheetMode.BACKUP
-    }
     var photoTargetActive by rememberSaveable { mutableStateOf(false) }
     var photoTargetRecipeId by rememberSaveable { mutableStateOf<String?>(null) }
     val photoTarget = if (photoTargetActive) PhotoTarget(recipeId = photoTargetRecipeId) else null
@@ -578,27 +583,11 @@ private fun RecipeBoxApp(
         SettingsSheet(
             settings = appSettings,
             recipeCount = allRecipes.size,
+            backupState = backupState,
             onToggleAutoRotate = onToggleAutoRotate,
             onToggleBakingTimer = onToggleBakingTimer,
             onToggleUnitConverter = onToggleUnitConverter,
-            onOpenBackup = { mode ->
-                viewModel.resetBackupState()
-                backupSheetModeName = mode.name
-                showBackupSheet = true
-            },
-            onDismiss = { showSettingsSheet = false }
-        )
-    }
-
-    if (showBackupSheet) {
-        DriveBackupSheet(
-            recipeCount = allRecipes.size,
-            backupState = backupState,
-            initialMode = backupSheetMode,
-            onDismiss = {
-                showBackupSheet = false
-                viewModel.resetBackupState()
-            },
+            onResetBackupState = viewModel::resetBackupState,
             onPrepareShareFile = { onReady ->
                 viewModel.prepareBackupShareFile(context, onReady)
             },
@@ -608,6 +597,10 @@ private fun RecipeBoxApp(
             },
             onImportFromUri = { uri, skipDuplicates ->
                 viewModel.importDatabaseFromUri(context, uri, skipDuplicates)
+            },
+            onDismiss = {
+                showSettingsSheet = false
+                viewModel.resetBackupState()
             }
         )
     }

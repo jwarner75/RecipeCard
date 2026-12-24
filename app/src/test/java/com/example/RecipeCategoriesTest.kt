@@ -39,4 +39,19 @@ class RecipeCategoriesTest {
             stuffing.categoryList
         )
     }
+
+    @Test
+    fun instantPotCategoryAvailableAndFilterable() {
+        assertTrue("Instant Pot" in RecipeCategories.editableCategories)
+        assertTrue("Instant Pot" in RecipeCategories.filterOptions)
+        assertTrue(RecipeCategories.matchesFilter("Instant Pot, Dinner", "Instant Pot"))
+        assertFalse(RecipeCategories.matchesFilter("Baked Goods, Dessert", "Instant Pot"))
+    }
+
+    @Test
+    fun newRecipeLeavesCategoryEmptyByDefault() {
+        val draft = Recipe(title = "New Chili")
+        assertEquals("", draft.category)
+        assertTrue(draft.categoryList.isEmpty())
+    }
 }

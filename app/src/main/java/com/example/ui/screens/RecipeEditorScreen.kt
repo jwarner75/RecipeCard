@@ -92,14 +92,12 @@ fun RecipeEditorScreen(
     var description by remember(initialRecipe) { mutableStateOf(initialRecipe.description) }
     var selectedCategories by remember(initialRecipe) {
         mutableStateOf(
-            RecipeCategories.parseList(initialRecipe.category)
-                .ifEmpty { listOf("Dinner") }
-                .toSet()
+            RecipeCategories.parseList(initialRecipe.category).toSet()
         )
     }
     var categoryMenuExpanded by remember { mutableStateOf(false) }
     val categorySummary = remember(selectedCategories) {
-        RecipeCategories.formatList(selectedCategories)
+        if (selectedCategories.isEmpty()) "" else RecipeCategories.formatList(selectedCategories)
     }
     var servingsText by remember(initialRecipe) {
         mutableStateOf(initialRecipe.servings.coerceAtLeast(1).toString())
@@ -153,9 +151,8 @@ fun RecipeEditorScreen(
     val effectivePhotoUrl = if (overridePhotoLocalPath != null) "" else initialRecipe.photoUrl
 
     val initialCategorySummary = remember(initialRecipe) {
-        RecipeCategories.formatList(
-            RecipeCategories.parseList(initialRecipe.category).ifEmpty { listOf("Dinner") }
-        )
+        val parsed = RecipeCategories.parseList(initialRecipe.category)
+        if (parsed.isEmpty()) "" else RecipeCategories.formatList(parsed)
     }
     val initialIngredientsText = remember(initialRecipe) {
         RecipeTextParser.formatIngredients(initialRecipe.ingredients)
@@ -382,7 +379,16 @@ fun RecipeEditorScreen(
                     enabled = false,
                     maxLines = 2,
                     label = { Text("Categories") },
-                    supportingText = { Text("Tap to select one or more categories") },
+                    placeholder = { Text("Select category(ies)") },
+                    supportingText = {
+                        Text(
+                            if (selectedCategories.isEmpty()) {
+                                "No category selected — tap to choose one or more"
+                            } else {
+                                "Tap to select one or more categories"
+                            }
+                        )
+                    },
                     trailingIcon = {
                         Icon(
                             imageVector = if (categoryMenuExpanded) {
@@ -410,6 +416,7 @@ fun RecipeEditorScreen(
                             MaterialTheme.colorScheme.onSurfaceVariant
                         },
                         disabledSupportingTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        disabledPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         disabledTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         disabledContainerColor = MaterialTheme.colorScheme.surface
                     ),
@@ -440,8 +447,7 @@ fun RecipeEditorScreen(
                             },
                             onClick = {
                                 selectedCategories = if (isSelected) {
-                                    if (selectedCategories.size > 1) selectedCategories - option
-                                    else selectedCategories
+                                    selectedCategories - option
                                 } else {
                                     selectedCategories + option
                                 }
@@ -455,7 +461,11 @@ fun RecipeEditorScreen(
                     DropdownMenuItem(
                         text = {
                             Text(
-                                text = "Done (${selectedCategories.size} selected)",
+                                text = if (selectedCategories.isEmpty()) {
+                                    "Done (none selected)"
+                                } else {
+                                    "Done (${selectedCategories.size} selected)"
+                                },
                                 color = MaterialTheme.colorScheme.primary
                             )
                         },

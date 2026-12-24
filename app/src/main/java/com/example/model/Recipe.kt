@@ -11,7 +11,7 @@ data class Recipe(
     val id: String = "",
     val title: String = "",
     val description: String = "",
-    val category: String = "Dinner",
+    val category: String = "",
     val servings: Int = 4,
     val prepTimeMinutes: Int = 0,
     val cookTimeMinutes: Int = 0,
@@ -35,7 +35,7 @@ data class Recipe(
     val updatedAtEpochMs: Long = 0L
 ) {
     val categoryList: List<String>
-        get() = RecipeCategories.parseList(category).ifEmpty { listOf("Other") }
+        get() = RecipeCategories.parseList(category)
 }
 
 object RecipeCategories {
@@ -61,6 +61,7 @@ object RecipeCategories {
         "Vegetarian",
         "Gluten-Free",
         "Slow Cooker",
+        "Instant Pot",
         "Grill & BBQ",
         "Quick & Easy",
         "Other"

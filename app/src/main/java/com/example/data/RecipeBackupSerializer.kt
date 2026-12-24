@@ -137,8 +137,9 @@ object RecipeBackupSerializer {
             }
         }
 
-        val rawCategory = obj.optString("category", "Dinner")
-        val category = RecipeCategories.formatList(listOf(rawCategory))
+        val rawCategory = obj.optString("category", "")
+        val parsedCategories = RecipeCategories.parseList(rawCategory)
+        val category = if (parsedCategories.isEmpty()) "" else RecipeCategories.formatList(parsedCategories)
 
         return Recipe(
             title = obj.optString("title").trim().ifBlank { "Untitled Recipe" }.take(120),

@@ -11,12 +11,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddToDrive
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -27,16 +24,13 @@ import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,24 +47,16 @@ import com.example.util.BackupShareHelper
 import com.example.viewmodel.BackupUiState
 import java.io.File
 
-enum class BackupSheetMode {
-    BACKUP,
-    RESTORE
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DriveBackupSheet(
+fun BackupRestoreContent(
     recipeCount: Int,
     backupState: BackupUiState,
-    initialMode: BackupSheetMode = BackupSheetMode.BACKUP,
-    onDismiss: () -> Unit,
     onPrepareShareFile: (onReady: (File) -> Unit) -> Unit,
     onBackupError: (String) -> Unit,
     onExportToUri: (Uri) -> Unit,
-    onImportFromUri: (Uri, Boolean) -> Unit
+    onImportFromUri: (Uri, Boolean) -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val context = LocalContext.current
 
     var skipDuplicates by remember { mutableStateOf(true) }
@@ -143,160 +129,108 @@ fun DriveBackupSheet(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+        Text(
+            text = "Save your recipes to Google Drive, your device, or share a backup file — or restore from a saved copy. No sign-in required.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        // Local Library Summary Card
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.fillMaxWidth()
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = if (isDriveInstalled) {
+                            Icons.Rounded.AddToDrive
+                        } else {
+                            Icons.Rounded.PhoneAndroid
+                        },
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Column {
+                        Text(
+                            text = "$recipeCount recipe card(s) on this device",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = if (isDriveInstalled) {
+                                "Google Drive app detected — ready to save backups directly."
+                            } else {
+                                "Install Google Drive to save directly, or use Save to File / Share."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
                 Text(
-                    text = if (initialMode == BackupSheetMode.BACKUP) "Backup Recipes" else "Restore Recipes",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = if (initialMode == BackupSheetMode.BACKUP) {
-                        "Save your recipes to Google Drive, your device, or share a backup file anytime. No sign-in required."
-                    } else {
-                        "Restore recipes from Google Drive or a backup file on this device. No sign-in required."
-                    },
+                    text = "Backup file: ${RecipeBackupSerializer.BACKUP_FILE_NAME}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+        }
 
-            // Local Library Summary Card
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth()
+        // Status Banner (Loading / Success / Error)
+        when (backupState) {
+            is BackupUiState.Idle -> Unit
+            is BackupUiState.Loading -> {
+                StatusBannerCard(
+                    isLoading = true,
+                    isError = false,
+                    message = backupState.message
+                )
+            }
+            is BackupUiState.Success -> {
+                StatusBannerCard(
+                    isLoading = false,
+                    isError = false,
+                    message = backupState.message
+                )
+            }
+            is BackupUiState.Error -> {
+                StatusBannerCard(
+                    isLoading = false,
+                    isError = true,
+                    message = backupState.message
+                )
+            }
+        }
+
+        // Backup Section
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            shape = MaterialTheme.shapes.large,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = if (isDriveInstalled) {
-                                Icons.Rounded.AddToDrive
-                            } else {
-                                Icons.Rounded.PhoneAndroid
-                            },
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        Column {
-                            Text(
-                                text = "$recipeCount recipe card(s) on this device",
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = if (isDriveInstalled) {
-                                    "Google Drive app detected — ready to save backups directly."
-                                } else {
-                                    "Install Google Drive to save directly, or use Save to File / Share."
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-                    Text(
-                        text = "Backup file: ${RecipeBackupSerializer.BACKUP_FILE_NAME}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            // Duplicate Handling Toggle (Restore mode only)
-            if (initialMode == BackupSheetMode.RESTORE) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    shape = MaterialTheme.shapes.medium,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(end = 12.dp)
-                        ) {
-                            Text(
-                                text = "Skip duplicate recipes on import",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "Skips cards that already match by title and source URL.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Switch(
-                            checked = skipDuplicates,
-                            onCheckedChange = { skipDuplicates = it },
-                            enabled = !isLoading,
-                            modifier = Modifier.testTag("skip_duplicates_switch")
-                        )
-                    }
-                }
-            }
-
-            // Status Banner (Loading / Success / Error)
-            when (backupState) {
-                is BackupUiState.Idle -> Unit
-                is BackupUiState.Loading -> {
-                    StatusBannerCard(
-                        isLoading = true,
-                        isError = false,
-                        message = backupState.message
-                    )
-                }
-                is BackupUiState.Success -> {
-                    StatusBannerCard(
-                        isLoading = false,
-                        isError = false,
-                        message = backupState.message
-                    )
-                }
-                is BackupUiState.Error -> {
-                    StatusBannerCard(
-                        isLoading = false,
-                        isError = true,
-                        message = backupState.message
-                    )
-                }
-            }
-
-            if (initialMode == BackupSheetMode.BACKUP) {
-                // Save / Export Actions
                 Text(
-                    text = "Export Backup",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = "Backup Recipes",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
 
                 if (isDriveInstalled) {
@@ -378,13 +312,54 @@ fun DriveBackupSheet(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Share Backup")
                 }
-            } else {
-                // Restore / Import Action
+            }
+        }
+
+        // Restore Section
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            shape = MaterialTheme.shapes.large,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Text(
-                    text = "Restore Backup",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = "Restore Recipes",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 12.dp)
+                    ) {
+                        Text(
+                            text = "Skip duplicate recipes on import",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Skips cards that already match by title and source URL.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = skipDuplicates,
+                        onCheckedChange = { skipDuplicates = it },
+                        enabled = !isLoading,
+                        modifier = Modifier.testTag("skip_duplicates_switch")
+                    )
+                }
 
                 Button(
                     onClick = { launchOpenBackupDocument() },
@@ -404,15 +379,13 @@ fun DriveBackupSheet(
                     Text("Restore from Drive / File")
                 }
             }
-
-            Text(
-                text = "Tip: In the file picker, open the top-left menu (☰) to choose Google Drive folders when saving or restoring.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
         }
+
+        Text(
+            text = "Tip: In the file picker, open the top-left menu (☰) to choose Google Drive folders when saving or restoring.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 

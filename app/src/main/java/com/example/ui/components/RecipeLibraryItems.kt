@@ -99,16 +99,19 @@ fun RecipeCompactListItem(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
-                    text = buildString {
-                        append(recipe.category)
-                        if (totalMins > 0) append(" • ${totalMins}m")
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                val metaText = buildList {
+                    if (recipe.category.isNotBlank()) add(recipe.category)
+                    if (totalMins > 0) add("${totalMins}m")
+                }.joinToString(" • ")
+                if (metaText.isNotBlank()) {
+                    Text(
+                        text = metaText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
 
             IconButton(

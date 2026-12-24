@@ -107,7 +107,7 @@ class NutritionEstimationService {
             - Round macros to 1 decimal place and calories/sodium to whole integers.
             
             Recipe Title: ${title.trim().ifBlank { "Home-cooked dish" }}
-            Category: ${category.trim().ifBlank { "Dinner" }}
+            Category: ${category.trim().ifBlank { "General" }}
             Total Servings: $safeServings
             Ingredients:
             $ingredientsBlock
